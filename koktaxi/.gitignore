@@ -1,0 +1,9 @@
+node_modules/
+server/data.json
+server/data.json.tmp
+server.log
+.agent_tmp/
+npm-debug.log*
+
+.env
+.env.local

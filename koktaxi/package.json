@@ -1,0 +1,18 @@
+{
+  "name": "koktaxi",
+  "version": "1.0.0",
+  "description": "KokTaxi — городские торги и межгород с фиксированной ценой",
+  "main": "index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node scripts/smoke.mjs",
+    "shots": "node scripts/capture.mjs"
+  },
+  "keywords": [],
+  "type": "module",
+  "dependencies": {
+    "express": "^5.3.0",
+    "puppeteer-core": "^24.43.1"
+  }
+}
