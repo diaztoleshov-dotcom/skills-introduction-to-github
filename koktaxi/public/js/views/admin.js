@@ -64,6 +64,11 @@ function renderOverview(root, ctx, data) {
           ${data.sos.length ? `<div class="stack">${data.sos.slice(0, 2).map((s) => sosRow(ctx, s)).join('')}</div>` : `<div class="empty" style="padding:26px"><div class="empty-ic" style="background:var(--green-soft);color:var(--green)">${icon('shield', 'lg')}</div><b>${tr('Сигналов нет', 'Сигнал жоқ')}</b><p>${tr('Все спокойно', 'Барлығы тыныш')}</p></div>`}
         </div>
 
+        <div class="card" id="autocall-card">
+          <div class="card-head"><div><div class="card-title">${icon('phone', 'sm')} AutoCall.kz</div><div class="card-sub">${tr('Баланс SMS и звонков', 'SMS және қоңыраулар балансы')}</div></div><button class="btn btn-sm btn-ghost" data-autocall-refresh>${icon('refresh', 'sm')} ${tr('Проверить', 'Тексеру')}</button></div>
+          <div id="autocall-body"><div class="tiny muted">${tr('Проверяем баланс…', 'Баланс тексерілуде…')}</div></div>
+        </div>
+
         <div class="card">
           <div class="card-head"><div><div class="card-title">${icon('users', 'sm')} ${tr('Пользователи', 'Пайдаланушылар')}</div><div class="card-sub">${tr('Балансы и доступ', 'Баланстар мен қолжетімділік')}</div></div><a class="btn btn-sm btn-ghost" href="#/admin/users">${tr('Все', 'Барлығы')} ${icon('chevron-right', 'sm')}</a></div>
           ${data.users.filter((u) => u.role !== 'admin').slice(0, 4).map((u) => `
@@ -80,6 +85,24 @@ function renderOverview(root, ctx, data) {
     </div>`;
 
   bindActions(root, ctx, data);
+  loadAutocallCard(root);
+}
+
+async function loadAutocallCard(root, force = false) {
+  const body = root.querySelector('#autocall-body');
+  if (!body) return;
+  body.innerHTML = `<div class="tiny muted">${tr('Проверяем баланс…', 'Баланс тексерілуде…')}</div>`;
+  try {
+    const { autocall } = await api(`/admin/integrations/autocall/balance${force ? '?refresh=1' : ''}`);
+    body.innerHTML = `
+      <div class="row between"><span class="muted small">${tr('Баланс', 'Баланс')}</span><b style="font-size:22px">${money(autocall.balance)}</b></div>
+      <div class="row between" style="margin-top:6px"><span class="muted small">${tr('Порог предупреждения', 'Ескерту шегі')}</span><span class="small">${money(autocall.threshold)}</span></div>
+      <div class="row between" style="margin-top:6px"><span class="muted small">${tr('Проверено', 'Тексерілді')}</span><span class="tiny muted">${timeAgo(autocall.checkedAt)}</span></div>
+      ${autocall.low ? `<div class="notice yellow" style="margin-top:10px">${icon('info', 'sm')}<div>${tr('Баланс ниже порога. Пополните счёт AutoCall, иначе SMS и звонки могут остановиться.', 'Баланс шектен төмен. AutoCall шотын толықтырыңыз, әйтпесе SMS мен қоңыраулар тоқтауы мүмкін.')}</div></div>` : ''}
+    `;
+  } catch (err) {
+    body.innerHTML = `<div class="notice yellow">${icon('info', 'sm')}<div>${esc(err.message)}</div></div>`;
+  }
 }
 
 function renderVerification(root, ctx, data) {
@@ -311,6 +334,12 @@ function bindActions(root, ctx, data) {
   bind(root, '[data-balance]', 'click', (e) => {
     const user = data.users.find((u) => u.id === e.currentTarget.dataset.balance);
     balanceModal(ctx, user);
+  });
+
+  bind(root, '[data-autocall-refresh]', 'click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try { await loadAutocallCard(root, true); } finally { btn.disabled = false; }
   });
 
   bind(root, '[data-reset]', 'click', async () => {

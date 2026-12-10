@@ -27,6 +27,14 @@
 - Без `SMS_PROVIDER_URL` код пишется в `smsOutbox` и возвращается как `debugCode` (только при `SMS_DEBUG`); UI сам подставляет его в поле.
 - С `SMS_PROVIDER_URL` сервер делает POST `{to,text}`; `SMS_PROVIDER_TOKEN` уходит в `Authorization: Bearer`.
 - Cooldown 45 секунд относится только к кнопке «Отправить код ещё раз», не блокирует «Войти».
+
+## AutoCall.kz
+- Клиент: `server/autocall.js`; ключ читается только на сервере из `AUTOCALL_API_KEY`.
+- Проверка баланса: `GET /api/v1/balance`; кэш в `autocallBalanceState`, TTL `AUTOCALL_BALANCE_TTL_MS`.
+- Админ-эндпоинты: `GET /api/admin/integrations/autocall` и `/balance` (`?refresh=1` — без кэша).
+- Ошибки upstream не отдают ключ; код ошибки `AUTOCALL_AUTH`, `AUTOCALL_RATE_LIMIT`, `AUTOCALL_TIMEOUT`, `AUTOCALL_UNAVAILABLE`.
+- `AUTOCALL_LOW_BALANCE` задаёт порог предупреждения в админке.
+
 ## Важные правила
 - Цена городской поездки: `agreedPrice ?? offeredPrice`. Не использовать `offeredPrice` для выплат после принятия ставки.
 - Комиссия: `settings.commissionCity` / `commissionIntercity`, выплата = сумма − комиссия.
