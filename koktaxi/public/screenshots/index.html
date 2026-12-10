@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KokTaxi · галерея интерфейса</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0d11; --panel:#151a22; --line:rgba(255,255,255,.1); --text:#f3f5f8; --muted:#98a1b2; --yellow:#ffd60a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background: radial-gradient(900px 500px at 80% 0%, rgba(255,214,10,.12), transparent 60%), var(--bg); color:var(--text); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 34px 18px 60px; }
+  header { max-width: 1120px; margin: 0 auto 28px; }
+  .brand { display:flex; align-items:center; gap:12px; margin-bottom:18px; }
+  .mark { width:48px; height:48px; border-radius:15px; background:var(--yellow); color:#111; display:grid; place-items:center; font-weight:900; font-size:25px; }
+  .brand b { font-size:20px; letter-spacing:-.3px; }
+  .brand b span { color:var(--yellow); }
+  .brand small { display:block; color:var(--muted); font-size:11px; letter-spacing:1.4px; }
+  h1 { font-size: clamp(28px, 5vw, 44px); line-height:1.05; letter-spacing:-1.4px; margin: 0 0 10px; max-width: 760px; }
+  header p { color:var(--muted); max-width: 720px; margin: 0; }
+  .grid { max-width: 1120px; margin: 0 auto; display:grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 22px; align-items:start; }
+  .shot { margin:0; background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:10px; }
+  .shot img { display:block; width:100%; height:auto; border-radius:12px; background:#0b0d11; }
+  .shot figcaption { color:var(--muted); font-size:12px; line-height:1.4; padding:10px 4px 3px; }
+  .shot a { display:block; }
+  .note { max-width:1120px; margin: 26px auto 0; color:var(--muted); font-size:12px; }
+  .note b { color:var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="mark">K</div><div><b>KOK<span>TAXI</span></b><small>ҚАЗАХСТАН · KZT</small></div></div>
+  <h1>KokTaxi: город с торгами и межгород с фиксированной ценой</h1>
+  <p>Мобильный интерфейс 390 px, тёмная тема с жёлтым акцентом, карта Алматы, SMS-вход, прямой расчёт с водителем и комиссия с баланса водителя. Языки: русский и қазақша.</p>
+</header>
+<main class="grid">
+    <figure class="shot">
+      <a href="./01-auth-login.png" target="_blank" rel="noopener"><img src="./01-auth-login.png" alt="Вход по номеру телефона · SMS-код, без пароля" loading="lazy" /></a>
+      <figcaption>Вход по номеру телефона · SMS-код, без пароля</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./02-auth-code.png" target="_blank" rel="noopener"><img src="./02-auth-code.png" alt="Подтверждение номера одноразовым SMS-кодом" loading="lazy" /></a>
+      <figcaption>Подтверждение номера одноразовым SMS-кодом</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./03-auth-register.png" target="_blank" rel="noopener"><img src="./03-auth-register.png" alt="Регистрация пассажира: ФИО, телефон, дата рождения и фото" loading="lazy" /></a>
+      <figcaption>Регистрация пассажира: ФИО, телефон, дата рождения и фото</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./04-city-passenger.png" target="_blank" rel="noopener"><img src="./04-city-passenger.png" alt="Главный экран: карта Алматы, маршрут и нижняя панель" loading="lazy" /></a>
+      <figcaption>Главный экран: карта Алматы, маршрут и нижняя панель</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./05-city-passenger-sheet.png" target="_blank" rel="noopener"><img src="./05-city-passenger-sheet.png" alt="Заявка: адреса, пассажиры, цена, багаж и оплата" loading="lazy" /></a>
+      <figcaption>Заявка: адреса, пассажиры, цена, багаж и оплата</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./06-sos.png" target="_blank" rel="noopener"><img src="./06-sos.png" alt="Тревожная кнопка SOS с подтверждением" loading="lazy" /></a>
+      <figcaption>Тревожная кнопка SOS с подтверждением</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./07-city-driver.png" target="_blank" rel="noopener"><img src="./07-city-driver.png" alt="Режим водителя: карта, активная поездка и заказы рядом" loading="lazy" /></a>
+      <figcaption>Режим водителя: карта, активная поездка и заказы рядом</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./08-city-driver-sheet.png" target="_blank" rel="noopener"><img src="./08-city-driver-sheet.png" alt="Водитель: баланс комиссии, рейтинг и открытые заявки" loading="lazy" /></a>
+      <figcaption>Водитель: баланс комиссии, рейтинг и открытые заявки</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./09-intercity.png" target="_blank" rel="noopener"><img src="./09-intercity.png" alt="Межгород: фиксированные цены, дата, места и багаж" loading="lazy" /></a>
+      <figcaption>Межгород: фиксированные цены, дата, места и багаж</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./10-chat.png" target="_blank" rel="noopener"><img src="./10-chat.png" alt="Встроенный чат пассажира и водителя" loading="lazy" /></a>
+      <figcaption>Встроенный чат пассажира и водителя</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./11-wallet.png" target="_blank" rel="noopener"><img src="./11-wallet.png" alt="Баланс водителя: комиссия, пополнение и история" loading="lazy" /></a>
+      <figcaption>Баланс водителя: комиссия, пополнение и история</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./12-verification.png" target="_blank" rel="noopener"><img src="./12-verification.png" alt="Обязательная верификация водителя через камеру" loading="lazy" /></a>
+      <figcaption>Обязательная верификация водителя через камеру</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./13-camera.png" target="_blank" rel="noopener"><img src="./13-camera.png" alt="Камера: паспорт, права, авто и селфи" loading="lazy" /></a>
+      <figcaption>Камера: паспорт, права, авто и селфи</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./14-admin.png" target="_blank" rel="noopener"><img src="./14-admin.png" alt="Админ-панель: комиссия по режимам и очереди" loading="lazy" /></a>
+      <figcaption>Админ-панель: комиссия по режимам и очереди</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./15-menu.png" target="_blank" rel="noopener"><img src="./15-menu.png" alt="Боковое меню вместо нижней навигации" loading="lazy" /></a>
+      <figcaption>Боковое меню вместо нижней навигации</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./16-city-kk.png" target="_blank" rel="noopener"><img src="./16-city-kk.png" alt="Қазақша интерфейс: карта, маршрут и нижняя панель" loading="lazy" /></a>
+      <figcaption>Қазақша интерфейс: карта, маршрут и нижняя панель</figcaption>
+    </figure>
+</main>
+<p class="note"><b>Демо-доступ:</b> пассажир +7 900 111-22-33, водитель +7 900 222-33-44, админ +7 900 000-00-01. Код приходит в SMS-отладку; в интерфейсе действует 5 минут.</p>
+</body>
+</html>

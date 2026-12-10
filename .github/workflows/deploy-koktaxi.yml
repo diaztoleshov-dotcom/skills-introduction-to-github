@@ -1,0 +1,98 @@
+name: Deploy KokTaxi
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'koktaxi/**'
+      - '.github/workflows/deploy-koktaxi.yml'
+  pull_request:
+    paths:
+      - 'koktaxi/**'
+      - '.github/workflows/deploy-koktaxi.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: koktaxi-production
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: koktaxi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: koktaxi/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Start server
+        run: |
+          npm start > server.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:12000/api/health; then exit 0; fi
+            sleep 1
+          done
+          cat server.log
+          exit 1
+      - name: Run smoke tests
+        run: npm test
+
+  deploy:
+    name: Deploy production
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Trigger deploy webhook
+        env:
+          DEPLOY_URL: ${{ secrets.DEPLOY_URL }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$DEPLOY_URL" ] || [ -z "$DEPLOY_TOKEN" ]; then
+            echo "DEPLOY_URL and DEPLOY_TOKEN secrets are required" >&2
+            exit 1
+          fi
+          URL="${DEPLOY_URL%/}"
+          code=$(curl -sS -o /tmp/deploy.json -w '%{http_code}' \
+            -X POST "$URL/api/deploy" \
+            -H "Authorization: Bearer $DEPLOY_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"sha\":\"${GITHUB_SHA}\"}")
+          cat /tmp/deploy.json
+          if [ "$code" != "202" ] && [ "$code" != "409" ]; then
+            echo "Deploy request failed with HTTP $code" >&2
+            exit 1
+          fi
+
+      - name: Wait for deployment
+        env:
+          DEPLOY_URL: ${{ secrets.DEPLOY_URL }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: |
+          URL="${DEPLOY_URL%/}"
+          for i in $(seq 1 60); do
+            body=$(curl -fsS -H "Authorization: Bearer $DEPLOY_TOKEN" "$URL/api/deploy/status" || true)
+            status=$(printf '%s' "$body" | jq -r '.status // "unknown"' 2>/dev/null || echo unknown)
+            echo "deploy status: $status"
+            if [ "$status" = "success" ]; then
+              curl -fsS "$URL/api/health"
+              exit 0
+            fi
+            if [ "$status" = "failed" ]; then
+              printf '%s\n' "$body"
+              exit 1
+            fi
+            sleep 2
+          done
+          echo "Deployment timed out" >&2
+          exit 1
