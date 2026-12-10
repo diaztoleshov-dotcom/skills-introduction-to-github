@@ -261,10 +261,12 @@ function requireDriverAccess(user) {
 
 // ---------- SMS auth ----------
 const smsCodes = new Map();
-const SMS_DEBUG = process.env.SMS_DEBUG !== 'false';
+const SMS_PROVIDER = String(process.env.SMS_PROVIDER || '').trim().toLowerCase();
+const SMS_REAL_PROVIDER = SMS_PROVIDER === 'autocall' || Boolean(process.env.SMS_PROVIDER_URL);
+const SMS_DEBUG = process.env.SMS_DEBUG !== 'false' && !SMS_REAL_PROVIDER;
 const SMS_TTL_MS = 5 * 60 * 1000;
 const SMS_RETRY_MS = 45 * 1000;
-const smsGateway = createSmsGateway({ debug: SMS_DEBUG });
+const smsGateway = createSmsGateway({ provider: SMS_PROVIDER, debug: SMS_DEBUG });
 const smsOutbox = smsGateway.outbox;
 
 // ---------- Autocall integration ----------
@@ -387,6 +389,7 @@ app.post('/api/auth/sms/request', async (req, res) => {
     });
   } catch (err) {
     smsCodes.delete(smsKey(phone, purpose));
+    console.warn(`[KokTaxi SMS] delivery failed: ${err.code || err.name || 'error'}`);
     res.status(502).json({ error: 'Не удалось отправить SMS. Попробуйте позже.', code: 'SMS_DELIVERY' });
   }
 });

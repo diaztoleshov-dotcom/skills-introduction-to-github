@@ -1,13 +1,14 @@
 {
   "name": "koktaxi",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "KokTaxi — городские торги и межгород с фиксированной ценой",
   "main": "index.js",
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node scripts/smoke.mjs",
-    "shots": "node scripts/capture.mjs"
+    "test": "node scripts/test-sms-provider.mjs && node scripts/smoke.mjs",
+    "shots": "node scripts/capture.mjs",
+    "test:sms": "node scripts/test-sms-provider.mjs"
   },
   "keywords": [],
   "type": "module",

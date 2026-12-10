@@ -24,12 +24,15 @@
 - Скриншоты: `scripts/capture.mjs` сбрасывает демо-данные, создаёт активную городскую поездку, чат и снимает пассажира/водителя/админа/камеру/KK.
 
 ## SMS-авторизация
-- Без `SMS_PROVIDER_URL` код пишется в `smsOutbox` и возвращается как `debugCode` (только при `SMS_DEBUG`); UI сам подставляет его в поле.
+- Без `SMS_PROVIDER`/`SMS_PROVIDER_URL` код пишется в `smsOutbox` и возвращается как `debugCode` (только при `SMS_DEBUG`); UI сам подставляет его в поле.
+- `SMS_PROVIDER=autocall` — `server/sms.js` делает POST `/api/v1/otp/sms` с `number`, `code`, `brand`, `language`, `ttl`; ключ из `AUTOCALL_API_KEY`.
 - С `SMS_PROVIDER_URL` сервер делает POST `{to,text}`; `SMS_PROVIDER_TOKEN` уходит в `Authorization: Bearer`.
+- При реальном провайдере `SMS_DEBUG` принудительно выключается: коды не возвращаются в API, `/auth/sms/outbox` недоступен.
 - Cooldown 45 секунд относится только к кнопке «Отправить код ещё раз», не блокирует «Войти».
 
 ## AutoCall.kz
-- Клиент: `server/autocall.js`; ключ читается только на сервере из `AUTOCALL_API_KEY`.
+- Клиент баланса: `server/autocall.js`; ключ читается только на сервере из `AUTOCALL_API_KEY`.
+- OTP SMS: `server/sms.js`, режим `SMS_PROVIDER=autocall`, POST `/api/v1/otp/sms`.
 - Проверка баланса: `GET /api/v1/balance`; кэш в `autocallBalanceState`, TTL `AUTOCALL_BALANCE_TTL_MS`.
 - Админ-эндпоинты: `GET /api/admin/integrations/autocall` и `/balance` (`?refresh=1` — без кэша).
 - Ошибки upstream не отдают ключ; код ошибки `AUTOCALL_AUTH`, `AUTOCALL_RATE_LIMIT`, `AUTOCALL_TIMEOUT`, `AUTOCALL_UNAVAILABLE`.

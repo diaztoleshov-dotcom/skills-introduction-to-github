@@ -438,6 +438,13 @@ check('Admin tariff outside 100–3000 ₸ is rejected', () => assert.equal(inva
 const adjust = await api(`/admin/users/${freshDriver.user.id}/balance`, { method: 'POST', token: admin.token, body: { amount: 250, reason: 'Тестовое начисление' } });
 check('Admin can adjust a user balance', () => assert.equal(adjust.status, 200));
 
+const smsStatus = await api('/admin/integrations/sms', { token: admin.token });
+check('Admin sees SMS provider status', () => {
+  assert.equal(smsStatus.status, 200);
+  assert.ok(['log', 'http', 'autocall'].includes(smsStatus.data.sms.mode));
+  assert.equal(typeof smsStatus.data.sms.configured, 'boolean');
+});
+
 const autocallStatus = await api('/admin/integrations/autocall', { token: admin.token });
 check('Admin can inspect Autocall integration status', () => {
   assert.equal(autocallStatus.status, 200);
