@@ -61,7 +61,28 @@ curl -H "Authorization: Bearer $DEPLOY_TOKEN" \
 
 Current modes:
 
-- `log` — no `SMS_PROVIDER_URL`; the code is written to the outbox and, when `SMS_DEBUG=true`, returned as `debugCode` and auto-filled in the UI.
+- `log` — `SMS_PROVIDER` is empty and `SMS_PROVIDER_URL` is not set; the code is written to the outbox and, when `SMS_DEBUG=true`, returned as `debugCode` and auto-filled in the UI.
+- `autocall` — `SMS_PROVIDER=autocall`; the server sends a real OTP SMS through AutoCall:
+
+```http
+POST https://autocall.kz/api/v1/otp/sms
+Authorization: Bearer <AUTOCALL_API_KEY>
+Content-Type: application/json
+```
+
+```json
+{
+  "number": "+77011234567",
+  "code": "123456",
+  "brand": "KokTaxi",
+  "language": "ru",
+  "ttl": 300,
+  "custom_id": "login"
+}
+```
+
+`AUTOCALL_SMS_BRAND`, `AUTOCALL_SMS_LANGUAGE` and `AUTOCALL_OTP_TTL` control the OTP payload. `AUTOCALL_OTP_CALLBACK_URL` is optional and must be a public HTTPS URL. The response `id`, `status` and `cost` are stored on the outbox item.
+
 - `http` — `SMS_PROVIDER_URL` is set; the server sends:
 
 ```json
@@ -74,13 +95,13 @@ Current modes:
 
 `SMS_PROVIDER_TOKEN` is sent as `Authorization: Bearer ...`. The response may return `id` or `messageId`; it is stored on the outbox item.
 
-To connect a Kazakhstan provider, point `SMS_PROVIDER_URL` at a small adapter that translates this contract to the provider API. The app does not need changes.
+When a real provider is active, `SMS_DEBUG` is forced off by the server, so OTP codes are not returned to the browser and `/api/auth/sms/outbox` is disabled.
 
 Admin status endpoint: `GET /api/admin/integrations/sms`.
 
 ## AutoCall.kz balance integration
 
-`server/autocall.js` is a small server-side client for the AutoCall.kz REST API. It currently checks the account balance through `GET /api/v1/balance` and is ready for OTP/call methods later.
+`server/autocall.js` checks the account balance through `GET /api/v1/balance`. OTP SMS delivery is implemented in `server/sms.js` when `SMS_PROVIDER=autocall`.
 
 ```env
 AUTOCALL_API_KEY=...
