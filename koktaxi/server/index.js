@@ -8,6 +8,7 @@ import { loadDb, saveDb, resetDb } from './store.js';
 import { loadEnv } from './config.js';
 import { createSmsGateway, normalizePhone } from './sms.js';
 import { createGoogleAuth, googleProfile } from './google.js';
+import { createAutocallClient } from './autocall.js';
 
 loadEnv();
 
@@ -265,6 +266,62 @@ const SMS_TTL_MS = 5 * 60 * 1000;
 const SMS_RETRY_MS = 45 * 1000;
 const smsGateway = createSmsGateway({ debug: SMS_DEBUG });
 const smsOutbox = smsGateway.outbox;
+
+// ---------- Autocall integration ----------
+const autocall = createAutocallClient();
+const AUTOCALL_BALANCE_TTL_MS = Math.max(0, Number(process.env.AUTOCALL_BALANCE_TTL_MS || 30000));
+let autocallBalanceState = {
+  balance: null,
+  currency: null,
+  low: null,
+  threshold: autocall.status().lowBalanceThreshold,
+  checkedAt: null,
+  error: null,
+};
+let autocallBalanceRequest = null;
+
+const publicAutocallState = () => ({ ...autocall.status(), ...autocallBalanceState });
+
+async function refreshAutocallBalance({ force = false } = {}) {
+  if (!autocall.configured) return publicAutocallState();
+
+  const checked = autocallBalanceState.checkedAt ? Date.parse(autocallBalanceState.checkedAt) : 0;
+  if (!force && checked && Date.now() - checked < AUTOCALL_BALANCE_TTL_MS) {
+    return publicAutocallState();
+  }
+  if (autocallBalanceRequest) return autocallBalanceRequest;
+
+  autocallBalanceRequest = (async () => {
+    try {
+      const data = await autocall.getBalance();
+      autocallBalanceState = {
+        balance: data.balance,
+        currency: data.currency,
+        low: data.low,
+        threshold: data.threshold,
+        checkedAt: new Date().toISOString(),
+        error: null,
+      };
+    } catch (err) {
+      autocallBalanceState = {
+        ...autocallBalanceState,
+        checkedAt: new Date().toISOString(),
+        error: {
+          code: err.code || 'AUTOCALL_ERROR',
+          message: String(err.message || 'Autocall balance check failed').slice(0, 300),
+          status: err.status || 502,
+          retryAfter: err.retryAfter || null,
+        },
+      };
+    } finally {
+      autocallBalanceRequest = null;
+    }
+    return publicAutocallState();
+  })();
+
+  return autocallBalanceRequest;
+}
+
 const googleAuth = createGoogleAuth();
 const googleTickets = new Map();
 const GOOGLE_TICKET_TTL_MS = 10 * 60 * 1000;
@@ -1326,6 +1383,31 @@ app.get('/api/admin/integrations/sms', auth, role('admin'), (req, res) => {
   res.json({ sms: smsGateway.status() });
 });
 
+app.get('/api/admin/integrations/autocall', auth, role('admin'), (req, res) => {
+  res.json({ autocall: publicAutocallState() });
+});
+
+app.get('/api/admin/integrations/autocall/balance', auth, role('admin'), async (req, res) => {
+  if (!autocall.configured) {
+    return res.status(503).json({
+      error: 'AutoCall не настроен',
+      code: 'AUTOCALL_NOT_CONFIGURED',
+      required: ['AUTOCALL_API_KEY'],
+      autocall: publicAutocallState(),
+    });
+  }
+  const state = await refreshAutocallBalance({ force: req.query.refresh === '1' });
+  if (state.error) {
+    return res.status(502).json({
+      error: 'Не удалось получить баланс AutoCall',
+      code: state.error.code,
+      retryAfter: state.error.retryAfter,
+      autocall: state,
+    });
+  }
+  res.json({ autocall: state });
+});
+
 app.get('/api/admin/integrations/google', auth, role('admin'), (req, res) => {
   const config = googleAuth.configured ? googleAuth.publicConfig() : null;
   res.json({
@@ -1379,5 +1461,17 @@ app.use((err, req, res, next) => {
   console.error(err);
   res.status(500).json({ error: 'Внутренняя ошибка сервера' });
 });
+
+if (autocall.configured) {
+  refreshAutocallBalance({ force: true }).then((state) => {
+    if (state.error) console.warn(`[KokTaxi] Autocall balance check failed: ${state.error.code}`);
+    else console.log(`[KokTaxi] Autocall balance: ${state.balance} ${state.currency}`);
+  });
+  const intervalMs = Number(process.env.AUTOCALL_BALANCE_CHECK_MS || 0);
+  if (Number.isFinite(intervalMs) && intervalMs > 0) {
+    const timer = setInterval(() => { refreshAutocallBalance({ force: true }).catch(() => {}); }, intervalMs);
+    timer.unref();
+  }
+}
 
 app.listen(PORT, '0.0.0.0', () => console.log(`KokTaxi running on http://0.0.0.0:${PORT}`));

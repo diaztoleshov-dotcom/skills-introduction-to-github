@@ -78,6 +78,32 @@ To connect a Kazakhstan provider, point `SMS_PROVIDER_URL` at a small adapter th
 
 Admin status endpoint: `GET /api/admin/integrations/sms`.
 
+## AutoCall.kz balance integration
+
+`server/autocall.js` is a small server-side client for the AutoCall.kz REST API. It currently checks the account balance through `GET /api/v1/balance` and is ready for OTP/call methods later.
+
+```env
+AUTOCALL_API_KEY=...
+AUTOCALL_BASE_URL=https://autocall.kz/api/v1
+AUTOCALL_TIMEOUT_MS=8000
+AUTOCALL_LOW_BALANCE=200
+AUTOCALL_BALANCE_TTL_MS=30000
+AUTOCALL_BALANCE_CHECK_MS=0
+```
+
+- The key is read only by the Node server and is never returned to the browser.
+- The server performs a non-blocking balance check at startup when the key is present.
+- `AUTOCALL_BALANCE_CHECK_MS` optionally refreshes the balance on an interval; `0` disables it.
+- `AUTOCALL_LOW_BALANCE` controls the low-balance warning in the admin panel.
+
+Admin endpoints:
+
+- `GET /api/admin/integrations/autocall` — configuration and last known balance.
+- `GET /api/admin/integrations/autocall/balance` — cached balance.
+- `GET /api/admin/integrations/autocall/balance?refresh=1` — force a live request.
+
+Both endpoints require an admin session. Upstream failures return `502` with a machine-readable `code` such as `AUTOCALL_AUTH`, `AUTOCALL_RATE_LIMIT`, `AUTOCALL_TIMEOUT` or `AUTOCALL_UNAVAILABLE`.
+
 ## Google sign-in (Firebase Authentication)
 
 The login screen has a Google button. The browser uses the Firebase Web SDK and sends the Firebase ID token to `POST /api/auth/google`; the server verifies it with the Identity Toolkit API and either logs in a linked account or returns a short-lived signup ticket for phone completion.

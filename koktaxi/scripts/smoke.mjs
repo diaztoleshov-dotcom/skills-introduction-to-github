@@ -438,6 +438,28 @@ check('Admin tariff outside 100–3000 ₸ is rejected', () => assert.equal(inva
 const adjust = await api(`/admin/users/${freshDriver.user.id}/balance`, { method: 'POST', token: admin.token, body: { amount: 250, reason: 'Тестовое начисление' } });
 check('Admin can adjust a user balance', () => assert.equal(adjust.status, 200));
 
+const autocallStatus = await api('/admin/integrations/autocall', { token: admin.token });
+check('Admin can inspect Autocall integration status', () => {
+  assert.equal(autocallStatus.status, 200);
+  assert.equal(autocallStatus.data.autocall.provider, 'autocall');
+  assert.equal(typeof autocallStatus.data.autocall.configured, 'boolean');
+});
+const autocallForbidden = await api('/admin/integrations/autocall', { token: passenger.token });
+check('Autocall integration is admin-only', () => assert.equal(autocallForbidden.status, 403));
+const autocallBalance = await api('/admin/integrations/autocall/balance?refresh=1', { token: admin.token });
+if (autocallStatus.data.autocall.configured) {
+  check('Autocall balance check returns a numeric balance', () => {
+    assert.equal(autocallBalance.status, 200);
+    assert.equal(typeof autocallBalance.data.autocall.balance, 'number');
+    assert.ok(autocallBalance.data.autocall.balance >= 0);
+  });
+} else {
+  check('Autocall balance check reports missing configuration', () => {
+    assert.equal(autocallBalance.status, 503);
+    assert.equal(autocallBalance.data.code, 'AUTOCALL_NOT_CONFIGURED');
+  });
+}
+
 const wallet = await api('/wallet', { token: driver.token });
 check('Driver history contains commission charges and no payouts', () => {
   assert.ok(wallet.data.transactions.some((t) => t.type === 'commission'));
