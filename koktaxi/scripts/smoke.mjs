@@ -445,6 +445,16 @@ check('Driver history contains commission charges and no payouts', () => {
   assert.equal(wallet.data.directPayment, false);
 });
 
+const googleConfig = await api('/auth/google/config');
+check('Google auth config endpoint responds', () => {
+  assert.equal(googleConfig.status, 200);
+  assert.equal(typeof googleConfig.data.enabled, 'boolean');
+});
+const googleMissingToken = await api('/auth/google', { method: 'POST', body: {} });
+check('Google auth requires an ID token or configuration', () => {
+  assert.ok([400, 401, 503].includes(googleMissingToken.status));
+});
+
 const health = await api('/health');
 check('Health endpoint is alive', () => assert.equal(health.data.ok, true));
 

@@ -3,7 +3,8 @@
 ## Запуск и проверка
 - `npm install` — Express 5 и puppeteer-core.
 - `npm start` — сервер на `0.0.0.0:12000`, статика из `public/`, данные в `server/data.json`.
-- `npm test` — 67 end-to-end проверок API (`scripts/smoke.mjs`). Тест сбрасывает демо-данные.
+- `npm test` — 69 end-to-end проверок API (`scripts/smoke.mjs`). Тест сбрасывает демо-данные.
+- Google-вход: `server/google.js` + Firebase Web SDK в `public/js/views/auth.js`; конфиг через `FIREBASE_*`, проверка ID-токена через Identity Toolkit.
 - `node scripts/capture.mjs` — пересобрать 16 скриншотов и галерею `public/screenshots/index.html`; нужен запущенный сервер и Chromium `/usr/bin/chromium`.
 
 ## Архитектура

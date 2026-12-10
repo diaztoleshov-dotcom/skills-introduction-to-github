@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { loadDb, saveDb, resetDb } from './store.js';
 import { loadEnv } from './config.js';
 import { createSmsGateway, normalizePhone } from './sms.js';
+import { createGoogleAuth, googleProfile } from './google.js';
 
 loadEnv();
 
@@ -106,6 +107,8 @@ function publicUser(user, viewer) {
     id: user.id,
     name: user.name,
     phone: isSelf || isAdmin ? user.phone : maskPhone(user.phone),
+    email: isSelf || isAdmin ? user.email || null : undefined,
+    authProvider: isSelf ? user.authProvider || 'sms' : undefined,
     role: user.role,
     balance: isSelf || isAdmin ? round2(user.balance) : undefined,
     rating: round2(user.rating || 0),
@@ -262,6 +265,15 @@ const SMS_TTL_MS = 5 * 60 * 1000;
 const SMS_RETRY_MS = 45 * 1000;
 const smsGateway = createSmsGateway({ debug: SMS_DEBUG });
 const smsOutbox = smsGateway.outbox;
+const googleAuth = createGoogleAuth();
+const googleTickets = new Map();
+const GOOGLE_TICKET_TTL_MS = 10 * 60 * 1000;
+const pruneGoogleTickets = () => {
+  const now = Date.now();
+  for (const [key, value] of googleTickets) {
+    if (value.expiresAt <= now) googleTickets.delete(key);
+  }
+};
 const smsKey = (phone, purpose) => `${purpose}:${normalizePhone(phone)}`;
 const hashCode = (phone, code) => crypto.createHash('sha256').update(`${normalizePhone(phone)}:${code}`).digest('hex');
 
@@ -327,6 +339,110 @@ app.get('/api/auth/sms/outbox', (req, res) => {
   const phone = normalizePhone(req.query.phone);
   const items = smsOutbox.filter((m) => !phone || m.phone === phone).slice(0, 20);
   res.json({ messages: items.map((m) => ({ phone: m.phone, text: m.text, code: m.code, purpose: m.purpose, at: m.at })) });
+});
+
+// ---------- Google auth ----------
+app.get('/api/auth/google/config', (req, res) => {
+  res.json({
+    enabled: googleAuth.configured,
+    provider: 'google',
+    config: googleAuth.configured ? googleAuth.publicConfig() : null,
+    required: googleAuth.configured ? [] : ['FIREBASE_API_KEY', 'FIREBASE_AUTH_DOMAIN', 'FIREBASE_PROJECT_ID', 'FIREBASE_APP_ID'],
+  });
+});
+
+app.post('/api/auth/google', async (req, res) => {
+  if (!googleAuth.configured) {
+    return res.status(503).json({ error: 'Google-вход не настроен', code: 'GOOGLE_NOT_CONFIGURED' });
+  }
+  const idToken = String(req.body?.idToken || '');
+  if (!idToken) return res.status(400).json({ error: 'Не передан Google ID token', code: 'GOOGLE_TOKEN_REQUIRED' });
+
+  let account;
+  try {
+    account = await googleAuth.verifyIdToken(idToken);
+  } catch (err) {
+    const message = err.message === 'GOOGLE_PROVIDER_REQUIRED'
+      ? 'Войдите именно через Google'
+      : 'Не удалось проверить Google-аккаунт';
+    return res.status(401).json({ error: message, code: err.message });
+  }
+
+  const profile = googleProfile(account);
+  if (!profile.email) return res.status(400).json({ error: 'В Google-аккаунте нет email', code: 'GOOGLE_EMAIL_REQUIRED' });
+
+  const existing = db.users.find((u) => u.googleId === profile.googleId
+    || (u.email && String(u.email).toLowerCase() === profile.email));
+  if (existing) {
+    existing.googleId = profile.googleId;
+    existing.email = existing.email || profile.email;
+    existing.authProvider = existing.authProvider || 'google';
+    if (!existing.photo && profile.photo) existing.photo = profile.photo;
+    const token = crypto.randomBytes(24).toString('hex');
+    db.sessions[token] = { userId: existing.id, at: nowIso() };
+    save();
+    return res.json({ token, user: publicUser(existing, existing), linked: true });
+  }
+
+  pruneGoogleTickets();
+  const signupToken = crypto.randomBytes(24).toString('hex');
+  googleTickets.set(signupToken, { profile, expiresAt: Date.now() + GOOGLE_TICKET_TTL_MS });
+  res.json({
+    needsProfile: true,
+    signupToken,
+    profile: { name: profile.name, email: profile.email, photo: profile.photo },
+  });
+});
+
+app.post('/api/auth/google/complete', (req, res) => {
+  pruneGoogleTickets();
+  const signupToken = String(req.body?.signupToken || '');
+  const ticket = googleTickets.get(signupToken);
+  if (!ticket) return res.status(401).json({ error: 'Сессия Google истекла. Войдите снова.', code: 'GOOGLE_TICKET_INVALID' });
+
+  const phone = String(req.body?.phone || '').trim();
+  if (!phone) return res.status(400).json({ error: 'Укажите номер телефона', code: 'PHONE_REQUIRED' });
+  const normalized = normalizePhone(phone);
+  if (db.users.some((u) => normalizePhone(u.phone) === normalized)) {
+    return res.status(409).json({ error: 'Этот номер уже зарегистрирован', code: 'PHONE_EXISTS' });
+  }
+  if (db.users.some((u) => u.email && String(u.email).toLowerCase() === ticket.profile.email)) {
+    return res.status(409).json({ error: 'Аккаунт с этим email уже существует', code: 'EMAIL_EXISTS' });
+  }
+
+  const birthDate = req.body?.birthDate ? String(req.body.birthDate) : null;
+  if (birthDate && (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate) || new Date(birthDate) > new Date())) {
+    return res.status(400).json({ error: 'Некорректная дата рождения', code: 'BIRTHDATE_INVALID' });
+  }
+  const photo = req.body?.photo || ticket.profile.photo || null;
+  if (photo && !String(photo).startsWith('data:image/') && !/^https?:\/\//i.test(String(photo))) {
+    return res.status(400).json({ error: 'Некорректное фото профиля', code: 'PHOTO_INVALID' });
+  }
+
+  const user = {
+    id: uid('u'),
+    name: String(req.body?.name || ticket.profile.name).trim().slice(0, 60) || ticket.profile.name,
+    phone,
+    email: ticket.profile.email,
+    googleId: ticket.profile.googleId,
+    authProvider: 'google',
+    role: 'passenger',
+    birthDate,
+    photo,
+    balance: 0,
+    rating: 0,
+    ratingCount: 0,
+    verified: true,
+    location: { ...ALMATY_CENTER },
+    verification: { status: 'none' },
+    createdAt: nowIso(),
+  };
+  db.users.push(user);
+  googleTickets.delete(signupToken);
+  const token = crypto.randomBytes(24).toString('hex');
+  db.sessions[token] = { userId: user.id, at: nowIso() };
+  save();
+  res.json({ token, user: publicUser(user, user) });
 });
 
 // ---------- auth ----------
@@ -1208,6 +1324,19 @@ app.post('/api/admin/reset', auth, role('admin'), (req, res) => {
 
 app.get('/api/admin/integrations/sms', auth, role('admin'), (req, res) => {
   res.json({ sms: smsGateway.status() });
+});
+
+app.get('/api/admin/integrations/google', auth, role('admin'), (req, res) => {
+  const config = googleAuth.configured ? googleAuth.publicConfig() : null;
+  res.json({
+    google: {
+      enabled: googleAuth.configured,
+      provider: 'firebase',
+      authDomain: config?.authDomain || null,
+      projectId: config?.projectId || null,
+      required: googleAuth.configured ? [] : ['FIREBASE_API_KEY', 'FIREBASE_AUTH_DOMAIN', 'FIREBASE_PROJECT_ID', 'FIREBASE_APP_ID'],
+    },
+  });
 });
 
 app.get('/api/deploy/status', (req, res) => {

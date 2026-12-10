@@ -48,5 +48,8 @@ export const auth = {
   requestSms: (phone, purpose = 'login') => api('/auth/sms/request', { method: 'POST', body: { phone, purpose } }),
   login: (phone, code) => api('/auth/login', { method: 'POST', body: { phone, code } }),
   register: (payload) => api('/auth/register', { method: 'POST', body: payload }),
+  googleConfig: () => api('/auth/google/config'),
+  google: (idToken) => api('/auth/google', { method: 'POST', body: { idToken } }),
+  googleComplete: (payload) => api('/auth/google/complete', { method: 'POST', body: payload }),
   logout: () => api('/auth/logout', { method: 'POST' }),
 };

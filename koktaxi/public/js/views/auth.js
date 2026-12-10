@@ -1,6 +1,43 @@
 import { auth, setToken } from '../api.js';
-import { icon, toast } from '../ui.js';
+import { icon, toast, esc } from '../ui.js';
 import { getLang, setLang, tr, applyI18n } from '../i18n.js';
+
+let firebaseSdkPromise = null;
+let redirectCheckStarted = false;
+
+async function loadFirebaseSdk(config) {
+  if (!firebaseSdkPromise) {
+    firebaseSdkPromise = Promise.all([
+      import('https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js'),
+      import('https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js'),
+    ]).then(([appMod, authMod]) => {
+      const app = appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(config);
+      const firebaseAuth = authMod.getAuth(app);
+      firebaseAuth.languageCode = getLang() === 'kk' ? 'kk' : 'ru';
+      const provider = new authMod.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      return { auth: firebaseAuth, provider, authMod };
+    }).catch((err) => {
+      firebaseSdkPromise = null;
+      throw err;
+    });
+  }
+  return firebaseSdkPromise;
+}
+
+function googleErrorMessage(err) {
+  const code = err?.code || '';
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return tr('Вход через Google отменён', 'Google арқылы кіруден бас тартылды');
+  }
+  if (code === 'auth/popup-blocked') {
+    return tr('Браузер заблокировал окно Google. Разрешите всплывающие окна.', 'Браузер Google терезесін бұғаттады. Қалқымалы терезелерге рұқсат беріңіз.');
+  }
+  if (code === 'GOOGLE_NOT_CONFIGURED') {
+    return tr('Google-вход пока не настроен. Добавьте ключи Firebase в .env.', 'Google кіруі әзірге бапталмаған. .env файлына Firebase кілттерін қосыңыз.');
+  }
+  return err?.message || tr('Не удалось войти через Google', 'Google арқылы кіру мүмкін болмады');
+}
 
 export default function renderAuth(root) {
   let mode = 'login';
@@ -11,6 +48,10 @@ export default function renderAuth(root) {
   let photoData = '';
   let cooldown = 0;
   let demoCode = '';
+  let googleSignup = null;
+  let googleBusy = false;
+
+  const googleIcon = `<svg class="google-icon" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>`;
 
   const draw = () => {
     const lang = getLang();
@@ -36,15 +77,17 @@ export default function renderAuth(root) {
         </div>
 
         <div class="auth-card mobile-card">
-          <div class="auth-tabs">
+          <div class="auth-tabs ${googleSignup ? 'hide' : ''}">
             <button data-tab="login" class="${mode === 'login' ? 'active' : ''}">${tr('Вход', 'Кіру')}</button>
             <button data-tab="register" class="${mode === 'register' ? 'active' : ''}">${tr('Регистрация', 'Тіркелу')}</button>
           </div>
           <div id="auth-error"></div>
 
-          <form id="login-form" class="${mode === 'login' ? '' : 'hide'}">
+          <form id="login-form" class="${mode === 'login' && !googleSignup ? '' : 'hide'}">
             <h2>${step === 'phone' ? tr('Вход по номеру', 'Нөмір арқылы кіру') : tr('Введите код из SMS', 'SMS кодын енгізіңіз')}</h2>
             <p class="lead">${step === 'phone' ? tr('Отправим одноразовый код. Пароль не нужен.', 'Бір реттік код жібереміз. Құпиясөз қажет емес.') : `${tr('Код отправлен на', 'Код жіберілді')} ${phone}`}</p>
+            ${step === 'phone' ? `<button type="button" class="btn btn-google btn-block" data-google>${googleIcon} ${tr('Продолжить с Google', 'Google арқылы жалғастыру')}</button>
+            <div class="auth-or"><span>${tr('или по номеру', 'немесе нөмір арқылы')}</span></div>` : ''}
             <div class="field">
               <label>${tr('Номер телефона', 'Телефон нөмірі')}</label>
               <div class="input-group">${icon('phone')}<input class="input" id="login-phone" value="${phone}" placeholder="+7 700 000 00 00" autocomplete="tel" inputmode="tel" ${step === 'code' ? 'disabled' : ''} /></div>
@@ -62,9 +105,11 @@ export default function renderAuth(root) {
             <div class="auth-note">${icon('shield', 'sm')} ${tr('Код действует 5 минут. Никому его не сообщайте.', 'Код 5 минут жарамды. Оны ешкімге айтпаңыз.')}</div>
           </form>
 
-          <form id="register-form" class="${mode === 'register' ? '' : 'hide'}">
+          <form id="register-form" class="${mode === 'register' && !googleSignup ? '' : 'hide'}">
             <h2>${step === 'phone' ? tr('Создать аккаунт', 'Аккаунт жасау') : tr('Подтвердите номер', 'Нөмірді растаңыз')}</h2>
             <p class="lead">${step === 'phone' ? tr('Пассажир получает доступ сразу. Водитель проходит верификацию внутри приложения.', 'Жолаушы бірден қол жеткізеді. Жүргізуші қосымша ішінде верификациядан өтеді.') : `${tr('Код отправлен на', 'Код жіберілді')} ${phone}`}</p>
+            ${step === 'phone' ? `<button type="button" class="btn btn-google btn-block" data-google>${googleIcon} ${tr('Зарегистрироваться через Google', 'Google арқылы тіркелу')}</button>
+            <div class="auth-or"><span>${tr('или по номеру', 'немесе нөмір арқылы')}</span></div>` : ''}
             <div class="${step === 'code' ? 'hide' : ''}" id="reg-main-fields">
               <div class="field">
                 <label>${tr('Я регистрируюсь как', 'Мен тіркелемін')}</label>
@@ -107,6 +152,31 @@ export default function renderAuth(root) {
             <button class="btn btn-ghost btn-block" type="button" id="reg-back">${tr('Назад', 'Артқа')}</button>` : ''}
             <div class="auth-note">${icon('shield', 'sm')} ${tr('SMS подтверждает номер. Код действует 5 минут.', 'SMS нөмірді растайды. Код 5 минут жарамды.')}</div>
           </form>
+
+          ${googleSignup ? `<form id="google-form">
+            <h2>${tr('Завершите регистрацию', 'Тіркелуді аяқтаңыз')}</h2>
+            <p class="lead">${tr('Google подтвердил аккаунт. Осталось указать телефон для связи с водителем.', 'Google аккаунтты растады. Жүргізушімен байланысу үшін телефонды көрсету қалды.')}</p>
+            <div class="google-account">
+              ${googleSignup.profile.photo ? `<img src="${esc(googleSignup.profile.photo)}" alt="" />` : `<div class="google-avatar">${icon('user', 'sm')}</div>`}
+              <div><b>${esc(googleSignup.profile.name)}</b><span>${esc(googleSignup.profile.email)}</span></div>
+              ${icon('badge-check', 'sm')}
+            </div>
+            <div class="field">
+              <label>${tr('Имя и фамилия', 'Аты-жөні')}</label>
+              <div class="input-group">${icon('user')}<input class="input" id="google-name" value="${esc(googleSignup.profile.name)}" autocomplete="name" /></div>
+            </div>
+            <div class="field">
+              <label>${tr('Номер телефона', 'Телефон нөмірі')}</label>
+              <div class="input-group">${icon('phone')}<input class="input" id="google-phone" placeholder="+7 700 000 00 00" autocomplete="tel" inputmode="tel" /></div>
+            </div>
+            <div class="field">
+              <label>${tr('Дата рождения (необязательно)', 'Туған күні (міндетті емес)')}</label>
+              <div class="input-group">${icon('calendar')}<input class="input" id="google-birth" type="date" /></div>
+            </div>
+            <button class="btn btn-primary btn-lg btn-block" type="submit" id="google-complete-btn">${tr('Создать аккаунт', 'Аккаунт жасау')} ${icon('arrow-right', 'sm')}</button>
+            <button class="btn btn-ghost btn-block" type="button" id="google-cancel">${tr('Отмена', 'Болдырмау')}</button>
+            <div class="auth-note">${icon('shield', 'sm')} ${tr('Телефон нужен для связи по поездке. Его можно изменить в профиле.', 'Телефон сапар бойынша байланысу үшін қажет. Оны профильде өзгертуге болады.')}</div>
+          </form>` : ''}
         </div>
 
         <div class="auth-foot mobile-foot">
@@ -122,6 +192,65 @@ export default function renderAuth(root) {
   const errorBox = () => root.querySelector('#auth-error');
   const showError = (msg) => { errorBox().innerHTML = `<div class="form-error">${msg}</div>`; };
   const clearError = () => { errorBox().innerHTML = ''; };
+
+  const setGoogleBusy = (busy) => {
+    googleBusy = busy;
+    root.querySelectorAll('[data-google]').forEach((btn) => { btn.disabled = busy; });
+    const complete = root.querySelector('#google-complete-btn');
+    if (complete) complete.disabled = busy;
+  };
+
+  const exchangeGoogleUser = async (user) => {
+    const idToken = await user.getIdToken();
+    const res = await auth.google(idToken);
+    if (res.needsProfile) {
+      googleSignup = { signupToken: res.signupToken, profile: res.profile };
+      step = 'phone';
+      draw();
+      return;
+    }
+    finish(res);
+  };
+
+  const startGoogle = async () => {
+    if (googleBusy) return;
+    clearError();
+    setGoogleBusy(true);
+    let sdk = null;
+    try {
+      const cfg = await auth.googleConfig();
+      if (!cfg.enabled) {
+        const err = new Error(tr('Google-вход пока не настроен', 'Google кіруі әзірге бапталмаған'));
+        err.code = 'GOOGLE_NOT_CONFIGURED';
+        throw err;
+      }
+      sdk = await loadFirebaseSdk(cfg.config);
+      const credential = await sdk.authMod.signInWithPopup(sdk.auth, sdk.provider);
+      await exchangeGoogleUser(credential.user);
+    } catch (err) {
+      if (sdk && ['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment'].includes(err?.code)) {
+        await sdk.authMod.signInWithRedirect(sdk.auth, sdk.provider);
+        return;
+      }
+      showError(googleErrorMessage(err));
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
+  const handleGoogleRedirect = async () => {
+    if (redirectCheckStarted) return;
+    redirectCheckStarted = true;
+    try {
+      const cfg = await auth.googleConfig();
+      if (!cfg.enabled) return;
+      const sdk = await loadFirebaseSdk(cfg.config);
+      const result = await sdk.authMod.getRedirectResult(sdk.auth);
+      if (result?.user) await exchangeGoogleUser(result.user);
+    } catch (err) {
+      if (!['auth/no-auth-event', 'auth/argument-error'].includes(err?.code)) showError(googleErrorMessage(err));
+    }
+  };
 
   const startCooldown = () => {
     cooldown = 45;
@@ -170,6 +299,36 @@ export default function renderAuth(root) {
       };
       reader.readAsDataURL(file);
     });
+
+    root.querySelectorAll('[data-google]').forEach((btn) => btn.addEventListener('click', startGoogle));
+
+    const googleForm = root.querySelector('#google-form');
+    if (googleForm) {
+      googleForm.addEventListener('submit', async (e) => {
+        e.preventDefault(); clearError();
+        if (!googleSignup) return;
+        const btn = root.querySelector('#google-complete-btn');
+        btn.disabled = true;
+        try {
+          const birthDate = root.querySelector('#google-birth').value;
+          const res = await auth.googleComplete({
+            signupToken: googleSignup.signupToken,
+            name: root.querySelector('#google-name').value.trim(),
+            phone: root.querySelector('#google-phone').value.trim(),
+            ...(birthDate ? { birthDate } : {}),
+          });
+          googleSignup = null;
+          finish(res);
+        } catch (err) {
+          showError(err.message); btn.disabled = false;
+        }
+      });
+      root.querySelector('#google-cancel').addEventListener('click', () => {
+        googleSignup = null;
+        clearError();
+        draw();
+      });
+    }
 
     root.querySelector('#login-form').addEventListener('submit', async (e) => {
       e.preventDefault(); clearError();
@@ -255,5 +414,6 @@ export default function renderAuth(root) {
   };
 
   draw();
+  handleGoogleRedirect();
   return () => clearInterval(timerId);
 }

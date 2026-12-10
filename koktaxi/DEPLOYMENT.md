@@ -10,7 +10,7 @@ GitHub Actions: .github/workflows/deploy-koktaxi.yml
         |
         +-- npm ci
         +-- start server
-        +-- npm test (67 checks)
+        +-- npm test (69 checks)
         |
         v
 POST /api/deploy (Bearer DEPLOY_TOKEN)
@@ -77,6 +77,26 @@ Current modes:
 To connect a Kazakhstan provider, point `SMS_PROVIDER_URL` at a small adapter that translates this contract to the provider API. The app does not need changes.
 
 Admin status endpoint: `GET /api/admin/integrations/sms`.
+
+## Google sign-in (Firebase Authentication)
+
+The login screen has a Google button. The browser uses the Firebase Web SDK and sends the Firebase ID token to `POST /api/auth/google`; the server verifies it with the Identity Toolkit API and either logs in a linked account or returns a short-lived signup ticket for phone completion.
+
+1. Create a Firebase project.
+2. Enable **Authentication → Sign-in method → Google**.
+3. Add the production host to **Authentication → Settings → Authorized domains**.
+4. Add a Web app and copy its config into `koktaxi/.env`:
+
+```env
+FIREBASE_API_KEY=...
+FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
+FIREBASE_PROJECT_ID=your-project
+FIREBASE_APP_ID=...
+```
+
+5. Restart the server. `GET /api/auth/google/config` returns `enabled: true`.
+
+Existing users are matched by `googleId` or email. New Google users complete a short phone form and become verified passengers.
 
 ## Runtime files
 
