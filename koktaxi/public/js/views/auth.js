@@ -33,6 +33,15 @@ function googleErrorMessage(err) {
   if (code === 'auth/popup-blocked') {
     return tr('Браузер заблокировал окно Google. Разрешите всплывающие окна.', 'Браузер Google терезесін бұғаттады. Қалқымалы терезелерге рұқсат беріңіз.');
   }
+  if (code === 'auth/unauthorized-domain') {
+    return tr('Домен приложения не добавлен в Firebase. Добавьте его в Authentication → Settings → Authorized domains.', 'Қосымша домені Firebase-ке қосылмаған. Оны Authentication → Settings → Authorized domains бөліміне қосыңыз.');
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return tr('В Firebase не включён вход через Google. Включите Google в Authentication → Sign-in method.', 'Firebase-те Google арқылы кіру қосылмаған. Authentication → Sign-in method бөлімінде Google-ды қосыңыз.');
+  }
+  if (code === 'auth/invalid-api-key' || code === 'auth/configuration-not-found') {
+    return tr('Неверная конфигурация Firebase. Проверьте FIREBASE_API_KEY и FIREBASE_PROJECT_ID.', 'Firebase конфигурациясы қате. FIREBASE_API_KEY және FIREBASE_PROJECT_ID тексеріңіз.');
+  }
   if (code === 'GOOGLE_NOT_CONFIGURED') {
     return tr('Google-вход пока не настроен. Добавьте ключи Firebase в .env.', 'Google кіруі әзірге бапталмаған. .env файлына Firebase кілттерін қосыңыз.');
   }
