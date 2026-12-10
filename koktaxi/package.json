@@ -1,6 +1,6 @@
 {
   "name": "koktaxi",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "KokTaxi — городские торги и межгород с фиксированной ценой",
   "main": "index.js",
   "scripts": {
