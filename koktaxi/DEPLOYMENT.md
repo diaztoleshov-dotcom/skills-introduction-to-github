@@ -28,14 +28,15 @@ scripts/deploy-server.sh
 Production updated
 ```
 
-The workflow runs on every push to `main` that touches `koktaxi/**` or the workflow file. Pull requests run the test job only. Deploys are serialized with the `koktaxi-production` concurrency group.
+The workflow runs on every push to `main` that touches `koktaxi/**` or the workflow file. Pull requests run the test job only. Deploys are serialized with the `koktaxi-production` concurrency group. The workflow currently pins `DEPLOY_URL` to the active runtime host; update that value if the workspace moves.
 
 ### GitHub repository secrets
 
 | Secret | Value |
 |---|---|
-| `DEPLOY_URL` | Public app origin, for example `https://work-1-bpsyewoggghdxwce.prod-runtime.all-hands.dev` |
 | `DEPLOY_TOKEN` | Long random token shared with the server |
+
+The public app origin is pinned in `.github/workflows/deploy-koktaxi.yml` (`DEPLOY_URL`). Update that value if the workspace moves.
 
 The server reads `DEPLOY_TOKEN` from `koktaxi/.env` (not committed) or the process environment. The same value must be stored in GitHub. Rotate both together.
 

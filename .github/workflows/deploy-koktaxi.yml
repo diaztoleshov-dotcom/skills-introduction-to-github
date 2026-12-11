@@ -55,7 +55,7 @@ jobs:
     steps:
       - name: Trigger deploy webhook
         env:
-          DEPLOY_URL: ${{ secrets.DEPLOY_URL }}
+          DEPLOY_URL: https://work-1-pasuuhynuparnshn.prod-runtime.all-hands.dev
           DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
         run: |
           if [ -z "$DEPLOY_URL" ] || [ -z "$DEPLOY_TOKEN" ]; then
@@ -76,7 +76,7 @@ jobs:
 
       - name: Wait for deployment
         env:
-          DEPLOY_URL: ${{ secrets.DEPLOY_URL }}
+          DEPLOY_URL: https://work-1-pasuuhynuparnshn.prod-runtime.all-hands.dev
           DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
         run: |
           URL="${DEPLOY_URL%/}"
