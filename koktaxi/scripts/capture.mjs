@@ -129,10 +129,10 @@ await shot('03-auth-register', 'Регистрация пассажира: ФИ�
 
 // 2. Passenger city
 await openAs(passenger, '#/city');
-await shot('04-city-passenger', 'Главный экран: карта Алматы, маршрут и нижняя панель');
-await page.click('.sheet-peek');
-await sleep(700);
-await shot('05-city-passenger-sheet', 'Заявка: адреса, пассажиры, цена, багаж и оплата');
+await shot('04-city-passenger', 'Главный экран: карта Алматы и активная поездка');
+await page.evaluate(() => { const el = document.querySelector('.sheet-body'); if (el) el.scrollTop = 0; });
+await sleep(500);
+await shot('05-city-passenger-sheet', 'Активная поездка: водитель, маршрут, чат, звонок и SOS');
 await page.click('[data-sos]');
 await sleep(700);
 await shot('06-sos', 'Тревожная кнопка SOS с подтверждением');

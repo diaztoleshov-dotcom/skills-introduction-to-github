@@ -487,4 +487,33 @@ check('Google auth requires an ID token or configuration', () => {
 const health = await api('/health');
 check('Health endpoint is alive', () => assert.equal(health.data.ok, true));
 
+// ---------- passenger flow: tariff, price update and auto-accept ----------
+const flowRequest = await api('/city/requests', { method: 'POST', token: passenger.token, body: {
+  from: 'ул. Потоковая, 1', to: 'Кок-Тобе', offeredPrice: 900,
+  pickup: { lat: 43.2389, lng: 76.8897 }, drop: { lat: 43.2340, lng: 76.9765 },
+  paymentMethod: 'transfer', tariff: 'comfort', autoAccept: true,
+} });
+check('City request stores tariff and auto-accept flag', () => {
+  assert.equal(flowRequest.status, 200);
+  assert.equal(flowRequest.data.request.tariff, 'comfort');
+  assert.equal(flowRequest.data.request.autoAccept, true);
+  assert.equal(flowRequest.data.request.paymentMethod, 'transfer');
+});
+const priceUpdate = await api(`/city/requests/${flowRequest.data.request.id}/price`, {
+  method: 'POST', token: passenger.token, body: { price: 1000, autoAccept: true },
+});
+check('Passenger can raise the price while searching for a driver', () => {
+  assert.equal(priceUpdate.status, 200);
+  assert.equal(priceUpdate.data.request.offeredPrice, 1000);
+});
+const autoBid = await api(`/city/requests/${flowRequest.data.request.id}/bids`, {
+  method: 'POST', token: driver2.token, body: { price: 950, etaMin: 3 },
+});
+check('Matching bid is auto-accepted when auto-accept is enabled', () => {
+  assert.equal(autoBid.status, 200);
+  assert.equal(autoBid.data.autoAccepted, true);
+  assert.equal(autoBid.data.request.status, 'accepted');
+  assert.equal(autoBid.data.request.agreedPrice, 950);
+});
+
 console.log(`\nAll ${passed} checks passed.`);
