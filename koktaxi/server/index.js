@@ -44,6 +44,30 @@ const userById = (id) => db.users.find((u) => u.id === id);
 const maskPhone = (phone = '') => phone.replace(/(\+\d \d{3}) \d{3}-\d{2}-(\d{2})/, '$1 •••-••-$2');
 const sum = (arr, key) => arr.reduce((acc, item) => acc + Number(item[key] || 0), 0);
 
+function driverStatsFor(user) {
+  if (!user || user.role !== 'driver') return null;
+  const cityDone = db.cityRequests.filter((r) => r.driverId === user.id && r.status === 'completed');
+  const interDone = db.intercityTrips.filter((t) => t.driverId === user.id && ['completed', 'arrived'].includes(t.status));
+  const cityIncome = cityDone.reduce((acc, r) => acc + Number(r.agreedPrice ?? r.offeredPrice ?? 0), 0);
+  const interIncome = interDone.reduce((acc, t) => {
+    const seats = (t.passengers || []).filter((p) => p.status !== 'cancelled').length;
+    return acc + Number(t.pricePerSeat || 0) * Math.max(1, seats);
+  }, 0);
+  const completedTrips = cityDone.length + interDone.length;
+  const level = Math.max(1, 1 + Math.floor(completedTrips / 5));
+  const progress = Math.round(((completedTrips % 5) / 5) * 100);
+  const nextLevelTrips = level * 5;
+  return {
+    level,
+    progress,
+    completedTrips,
+    income: round2(cityIncome + interIncome),
+    bonus: round2(user.bonus ?? 500),
+    remaining: Math.max(0, nextLevelTrips - completedTrips),
+    nextLevelTrips,
+  };
+}
+
 const ALMATY_CENTER = { lat: 43.2389, lng: 76.8897 };
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const toPoint = (raw, fallback = ALMATY_CENTER) => {
@@ -112,6 +136,8 @@ function publicUser(user, viewer) {
     authProvider: isSelf ? user.authProvider || 'sms' : undefined,
     role: user.role,
     balance: isSelf || isAdmin ? round2(user.balance) : undefined,
+    bonus: isSelf || isAdmin ? round2(user.bonus ?? (user.role === 'driver' ? 500 : 0)) : undefined,
+    driverStats: isSelf || isAdmin ? driverStatsFor(user) : undefined,
     rating: round2(user.rating || 0),
     ratingCount: user.ratingCount || 0,
     verified: !!user.verified,

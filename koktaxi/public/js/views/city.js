@@ -6,6 +6,7 @@ import {
 import { openTopup, startCall, openSos, openReview, openNotifications, openPassengerReview } from '../actions.js';
 import { cityMapShell, mountCityMap } from '../map.js';
 import { tr, applyI18n } from '../i18n.js';
+import { loadDriverPrefs, driverLevelTitle } from '../driverPrefs.js';
 
 export default async function renderCity(root, ctx) {
   root.innerHTML = spinnerBlock('Загружаем городские заявки…');
@@ -973,7 +974,8 @@ async function completeCity(ctx, active) {
     const res = await api(`/city/requests/${active.id}/complete`, { method: 'POST' });
     toast(tr(`Поездка завершена. Комиссия ${money(res.commission)} списана с баланса.`, `Сапар аяқталды. ${money(res.commission)} комиссия баланстан алынды.`), 'success');
     await ctx.refresh();
-    ctx.reload();
+    if (ctx.me.role === 'driver' && loadDriverPrefs().orderChain) window.location.hash = '#/orders';
+    else ctx.reload();
     if (active.peer) {
       setTimeout(() => {
         if (ctx.me.role === 'driver') openPassengerReview(ctx, { toId: active.peer.id, name: active.peer.name, tripRef: { type: 'city', id: active.id } });
@@ -993,111 +995,68 @@ async function cancelCity(ctx, active) {
 }
 
 /* ============================== DRIVER ============================== */
+
+const pluralRu = (n, one, few, many) => {
+  const abs = Math.abs(Number(n) || 0);
+  const mod10 = abs % 10;
+  const mod100 = abs % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+};
+const clientsWord = (n) => tr(pluralRu(n, 'клиент', 'клиента', 'клиентов'), 'клиент');
+const tripsWord = (n) => tr(`${n} ${pluralRu(n, 'поездка', 'поездки', 'поездок')}`, `${n} сапар`);
+
 function renderDriver(root, ctx, data) {
   const active = data.active?.type === 'city' ? data.active : null;
+  const open = data.open || [];
+  const prefs = loadDriverPrefs();
+  const stats = ctx.me.driverStats || {
+    level: 1, progress: 0, completedTrips: 0, income: 0,
+    bonus: ctx.me.bonus || 0, remaining: 5,
+  };
+  const levelTitle = driverLevelTitle(stats.level || 1);
+  const progress = Math.max(0, Math.min(100, Number(stats.progress) || 0));
+  const remaining = stats.remaining ?? Math.max(0, (stats.level || 1) * 5 - (stats.completedTrips || 0));
   const needVerify = !ctx.me.verified;
   const blocked = ctx.me.balance <= 0;
-  const open = data.open;
-  const myTrips = data.mine.filter((r) => r.driverId === ctx.me.id);
-  const stored = sessionStorage.getItem('koktaxi_sheet');
-  const sheetOpen = stored === 'open' || (!stored && (needVerify || blocked));
 
   root.innerHTML = `
-    <div class="city-map-screen" id="city-map-screen">
+    <div class="city-map-screen driver-home" id="city-map-screen">
       <div id="city-map" class="map-full"></div>
       ${mapTopBar(ctx)}
       <div class="map-notice-host" id="map-notice"></div>
+
+      <div class="driver-radar ${active ? 'paused' : ''}" aria-hidden="true">
+        <span class="radar-ring r1"></span>
+        <span class="radar-ring r2"></span>
+        <span class="radar-ring r3"></span>
+        <span class="radar-core"></span>
+      </div>
+      <div class="radar-caption ${active ? 'hide' : ''}">
+        <span>${tr(`<b data-radar-count>${open.length}</b> ${clientsWord(open.length)} в радиусе ${data.radiusKm} км`, `<b data-radar-count>${open.length}</b> клиент · ${data.radiusKm} км`)}</span>
+      </div>
+
       <button class="map-locate" data-locate aria-label="${tr('Моё местоположение', 'Менің орным')}">${icon('map-pin')}</button>
 
-      ${active && active.role === 'driver' ? `<div class="trip-finish-bar">
-        <div class="finish-info">
-          <span>${badge(active.status)}</span>
-          <b>${esc(active.from)} → ${esc(active.to)}</b>
-          <small>${money(active.price)} · ${tr('пассажир платит напрямую', 'жолаушы тікелей төлейді')}</small>
-        </div>
-        <div class="finish-actions">
-          ${active.chatId ? `<button class="map-round" data-chat="${active.chatId}">${icon('chat', 'sm')}</button>` : ''}
-          <button class="map-round" data-call>${icon('phone', 'sm')}</button>
-          <button class="map-round danger" data-sos>${icon('sos', 'sm')}</button>
-          ${active.status === 'accepted' ? `<button class="btn btn-primary" data-start="${active.id}">${icon('check', 'sm')} ${tr('Я на месте', 'Мен келдім')}</button>` : ''}
-          ${active.status === 'in_progress' ? `<button class="btn btn-success" data-complete="${active.id}">${icon('check', 'sm')} ${tr('Завершить поездку', 'Сапарды аяқтау')}</button>` : ''}
-        </div>
-      </div>` : ''}
+      ${prefs.quickAccess && !active ? `<a class="driver-quick-btn" href="#/orders" aria-label="${tr('Лента заказов', 'Тапсырыстар лентасы')}">
+        <span class="driver-quick-count">${open.length}</span>
+        ${icon('list')}
+        <span>${tr('Заказы', 'Тапсырыс')}</span>
+      </a>` : ''}
 
-      <div class="map-sheet driver-sheet ${sheetOpen ? 'open' : ''}" id="city-sheet">
-        <button class="sheet-grip" data-sheet-toggle aria-label="${tr('Открыть панель', 'Панельді ашу')}"><span></span></button>
-        <button class="sheet-peek" data-sheet-toggle>
-          <div>
-            <small>${tr('Заказы города', 'Қала тапсырыстары')}</small>
-            <b>${open.length ? tr(`${open.length} ${open.length === 1 ? 'клиент' : 'клиента'} рядом`, `Жақын жерде ${open.length} клиент`) : tr('Нет заказов рядом', 'Жақын жерде тапсырыс жоқ')}</b>
-            <span>${tr('Свайп вверх · доступные заявки', 'Жоғары сырғыту · қолжетімді сұраныстар')}</span>
-          </div>
-          <span class="peek-badge ${blocked || needVerify ? 'red' : 'green'}">${needVerify ? tr('нужна проверка', 'тексеру керек') : blocked ? tr('баланс 0 ₸', 'баланс 0 ₸') : `${open.length} ${tr('рядом', 'жақын')}`}</span>
-        </button>
-        <div class="sheet-body">
-          ${needVerify ? `<div class="gate" style="border-color:rgba(255,214,10,.3);background:linear-gradient(90deg,rgba(255,214,10,.12),transparent)">
-            <div class="gate-icon" style="background:var(--yellow-soft);color:var(--yellow)">${icon('camera', 'lg')}</div>
-            <div><b>${tr('Верификация обязательна', 'Верификация міндетті')}</b><p>${tr('Пройдите проверку через камеру, чтобы получать городские заказы и создавать межгородские рейсы.', 'Қалалық тапсырыстар алу және қалааралық рейстер жасау үшін камера арқылы тексеруден өтіңіз.')}</p></div>
-            <a class="btn btn-primary btn-sm" href="#/verification">${icon('arrow-right', 'sm')} ${tr('Пройти', 'Өту')}</a>
-          </div>` : ''}
-          ${blocked ? gateBanner(ctx, tr('Комиссия списывается с баланса. Пополните баланс комиссии, чтобы принимать новые заказы.', 'Комиссия баланстан алынады. Жаңа тапсырыстар алу үшін комиссия балансын толықтырыңыз.')) : ''}
-
-          <div class="driver-stats">
-            <div><b>${open.length}</b><span>${tr('в радиусе', 'радиуста')} ${data.radiusKm} ${tr('км', 'км')}</span></div>
-            <div><b>${(ctx.me.rating || 0).toFixed(1)}</b><span>${tr('рейтинг', 'рейтинг')} · ${ctx.me.ratingCount || 0}</span></div>
-            <div><b>${money(ctx.me.balance)}</b><span>${tr('баланс комиссии', 'комиссия балансы')}</span></div>
-          </div>
-
-          <div class="sheet-head">
-            <div><h3>${tr('Открытые заявки', 'Ашық сұраныстар')}</h3><p>${tr('Расстояние, багаж и рейтинг пассажира', 'Қашықтық, жүк және жолаушы рейтингі')}</p></div>
-            <button class="btn btn-sm btn-ghost" data-refresh>${icon('refresh', 'sm')} ${tr('Обновить', 'Жаңарту')}</button>
-          </div>
-          ${open.length ? `<div class="list driver-orders" id="driver-orders">${open.map((r) => driverRequestRow(ctx, r, needVerify || blocked)).join('')}</div>`
-            : empty('city', tr('В радиусе пока нет заявок', 'Радиуста әзірге сұраныс жоқ'), tr(`Заказы дальше ${data.radiusKm} км не транслируются. Новые появятся автоматически.`, `${data.radiusKm} км-ден алыс тапсырыстар көрсетілмейді. Жаңалары автоматты түрде пайда болады.`))}
-
-          ${active ? `<div class="sheet-head" style="margin-top:18px"><div><h3>${tr('Текущая поездка', 'Ағымдағы сапар')}</h3></div></div>${cityActiveCard(ctx, active)}` : ''}
-          ${myTrips.length ? `<div class="sheet-head" style="margin-top:18px"><div><h3>${tr('Мои поездки', 'Менің сапарларым')}</h3></div></div>
-            <div class="list">${myTrips.slice(0, 6).map((r) => `<div class="list-item">
-              <div class="li-main"><b>${esc(r.from)} → ${esc(r.to)}</b><span>${timeAgo(r.createdAt)} · ${esc(r.passenger?.name || '')}</span></div>
-              ${badge(r.status)}
-              <div class="li-right"><b>${money(r.agreedPrice ?? r.offeredPrice)}</b></div>
-              ${r.status === 'completed' && r.passenger ? `<button class="btn btn-sm btn-soft" data-review data-review-to="${r.passenger.id}" data-review-name="${esc(r.passenger.name)}" data-review-trip="${r.id}">${icon('star', 'sm')} ${tr('Оценить', 'Бағалау')}</button>` : ''}
-            </div>`).join('')}</div>` : ''}
-        </div>
-      </div>
+      ${active ? driverActiveTripCard(ctx, active) : driverStatsCard(ctx, stats, open, levelTitle, progress, remaining, needVerify, blocked)}
     </div>`;
 
   bindMapChrome(root, ctx);
-  const screen = root.querySelector('#city-map-screen');
-  const sheet = root.querySelector('#city-sheet');
-  const setSheet = (openState) => {
-    sheet.classList.toggle('open', openState);
-    screen.classList.toggle('sheet-open', openState);
-    sessionStorage.setItem('koktaxi_sheet', openState ? 'open' : 'closed');
-  };
-  bind(root, '[data-sheet-toggle]', 'click', () => setSheet(!sheet.classList.contains('open')));
-  let touchY = 0;
-  sheet.addEventListener('touchstart', (e) => { touchY = e.touches[0].clientY; }, { passive: true });
-  sheet.addEventListener('touchend', (e) => {
-    const dy = e.changedTouches[0].clientY - touchY;
-    if (dy < -35) setSheet(true);
-    else if (dy > 35) setSheet(false);
-  }, { passive: true });
-
-  bind(root, '[data-topup]', 'click', () => openTopup(ctx, 2000));
-  bind(root, '[data-refresh]', 'click', () => ctx.reload());
   bind(root, '[data-chat]', 'click', (e) => { location.hash = `#/chats/${e.currentTarget.dataset.chat}`; });
   bind(root, '[data-call]', 'click', () => startCall(ctx, active?.peer, active ? { type: 'city', id: active.id } : null));
   bind(root, '[data-sos]', 'click', () => openSos(ctx, active ? `${active.from} → ${active.to}` : '', active ? { type: 'city', id: active.id } : null));
   bind(root, '[data-start]', 'click', () => tripAction(ctx, `/city/requests/${active.id}/start`, tr('Поездка началась. Хорошей дороги!', 'Сапар басталды. Жолыңыз болсын!')));
   bind(root, '[data-complete]', 'click', () => completeCity(ctx, active));
-  bind(root, '[data-take]', 'click', (e) => takeModal(ctx, data.open.find((r) => r.id === e.currentTarget.dataset.take)));
-  bind(root, '[data-counter]', 'click', (e) => bidModal(ctx, e.currentTarget.dataset.counter, needVerify, blocked));
-  bind(root, '[data-decline]', 'click', (e) => declineOrder(ctx, e.currentTarget.dataset.decline));
-  bind(root, '[data-review]', 'click', (e) => {
-    const { reviewTo, reviewName, reviewTrip } = e.currentTarget.dataset;
-    openReview(ctx, { toId: reviewTo, name: reviewName, tripRef: { type: 'city', id: reviewTrip } });
-  });
+
+  const map = mountCityMap(root, data.map || {}, {});
+  if (map) map.setView([ctx.me.location?.lat || 43.2389, ctx.me.location?.lng || 76.8897], 13);
   root.querySelector('[data-locate]')?.addEventListener('click', () => {
     if (!navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition((pos) => {
@@ -1106,30 +1065,87 @@ function renderDriver(root, ctx, data) {
     });
   });
 
-  const map = mountCityMap(root, data.map || {}, {
-    onRequest(r) {
-      const card = root.querySelector(`[data-take="${r.id}"]`)?.closest('.order-card');
-      if (card) {
-        setSheet(true);
-        setTimeout(() => {
-          card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          card.classList.add('map-focus');
-          setTimeout(() => card.classList.remove('map-focus'), 1800);
-        }, 120);
-      }
-    },
-  });
-  if (map) map.setView([ctx.me.location?.lat || 43.2389, ctx.me.location?.lng || 76.8897], 13);
-
   const pending = sessionStorage.getItem('koktaxi_notice');
   if (pending) {
     try { const n = JSON.parse(pending); setTimeout(() => showMapNotice(n.text, n.type, 5200), 600); } catch { /* ignore */ }
     sessionStorage.removeItem('koktaxi_notice');
-  } else if (open.length) {
-    setTimeout(() => showMapNotice(tr(`${open.length} клиентов в радиусе ${data.radiusKm} км. Свайп вверх — список заявок.`, `Радиус ${data.radiusKm} км ішінде ${open.length} клиент. Жоғары сырғытыңыз — сұраныстар тізімі.`), 'info', 5200), 800);
+  } else if (!active && open.length) {
+    setTimeout(() => showMapNotice(tr(`${open.length} ${clientsWord(open.length)} в радиусе ${data.radiusKm} км. Откройте ленту заказов.`, `Радиус ${data.radiusKm} км ішінде ${open.length} клиент. Тапсырыстар лентасын ашыңыз.`), 'info', 5200), 800);
   }
   applyI18n(root);
-  startDriverPolling(root, ctx, data.open.map((r) => r.id));
+  if (!active) startDriverHomePolling(root, ctx, open.map((r) => r.id));
+}
+
+function driverStatsCard(ctx, stats, open, levelTitle, progress, remaining, needVerify, blocked) {
+  return `<div class="driver-stats-card">
+    <div class="dsc-head">
+      <div class="dsc-level">
+        <span class="dsc-level-badge">${stats.level || 1}</span>
+        <div><small>${tr('Уровень водителя', 'Жүргізуші деңгейі')}</small><b>${levelTitle}</b></div>
+      </div>
+      <button class="icon-btn dsc-gear" data-menu-toggle aria-label="${tr('Меню', 'Мәзір')}">${icon('settings')}</button>
+    </div>
+    <div class="dsc-progress"><span style="width:${progress}%"></span></div>
+    <div class="dsc-progress-meta">
+      <span>${tripsWord(stats.completedTrips || 0)}</span>
+      <span>${remaining ? `${tr('до следующего уровня', 'келесі деңгейге дейін')} ${remaining}` : tr('максимальный уровень', 'ең жоғары деңгей')}</span>
+    </div>
+    <div class="dsc-metrics">
+      <div><small>${tr('Доход', 'Табыс')}</small><b>${money(stats.income)}</b></div>
+      <div><small>${tr('Бонусы', 'Бонустар')}</small><b>${money(stats.bonus)}</b></div>
+      <div><small>${tr('Баланс', 'Баланс')}</small><b>${money(ctx.me.balance)}</b></div>
+      <div><small>${tr('Заказы', 'Тапсырыстар')}</small><b data-stat-orders>${open.length}</b></div>
+    </div>
+    ${needVerify ? `<a class="dsc-warning" href="#/verification">${icon('camera', 'sm')} ${tr('Пройдите верификацию, чтобы принимать заказы', 'Тапсырыстарды қабылдау үшін верификациядан өтіңіз')}</a>` : ''}
+    ${blocked ? `<a class="dsc-warning red" href="#/wallet">${icon('ban', 'sm')} ${tr('Пополните баланс комиссии', 'Комиссия балансын толықтырыңыз')}</a>` : ''}
+    <div class="dsc-actions">
+      <a class="btn btn-primary" href="#/orders">${icon('list', 'sm')} ${tr('Лента заказов', 'Тапсырыстар')}</a>
+      <a class="btn btn-ghost" href="#/wallet">${icon('wallet', 'sm')} ${tr('Кошелёк', 'Әмиян')}</a>
+    </div>
+  </div>`;
+}
+
+function driverActiveTripCard(ctx, active) {
+  return `<div class="driver-trip-card">
+    <div class="dtc-head">
+      <div class="row wrap" style="gap:6px">${badge(active.status)}<span class="pill yellow">${icon('car', 'sm')} ${tr('В поездке', 'Сапарда')}</span></div>
+      <b>${esc(active.from)} → ${esc(active.to)}</b>
+      <small>${money(active.price)} · ${tr('пассажир платит напрямую', 'жолаушы тікелей төлейді')}</small>
+    </div>
+    <div class="dtc-peer">
+      ${avatar(active.peer, 'sm')}
+      <div class="grow"><b>${esc(active.peer?.name || tr('Пассажир', 'Жолаушы'))}</b><span>${stars(active.peer?.rating || 0)}</span></div>
+      ${active.chatId ? `<button class="map-round" data-chat="${active.chatId}">${icon('chat', 'sm')}</button>` : ''}
+      <button class="map-round" data-call>${icon('phone', 'sm')}</button>
+      <button class="map-round danger" data-sos>${icon('sos', 'sm')}</button>
+    </div>
+    <div class="dtc-actions">
+      ${active.status === 'accepted' ? `<button class="btn btn-primary btn-block" data-start="${active.id}">${icon('check', 'sm')} ${tr('Я на месте', 'Мен келдім')}</button>` : ''}
+      ${active.status === 'in_progress' ? `<button class="btn btn-success btn-block" data-complete="${active.id}">${icon('check', 'sm')} ${tr('Завершить поездку', 'Сапарды аяқтау')}</button>` : ''}
+    </div>
+  </div>`;
+}
+
+function startDriverHomePolling(root, ctx, seenList) {
+  const seen = new Set(seenList);
+  const timer = setInterval(async () => {
+    if (document.hidden) return;
+    const countEl = root.querySelector('[data-radar-count]');
+    if (!countEl) { clearInterval(timer); return; }
+    try {
+      const fresh = await api('/city/requests');
+      const open = fresh.open || [];
+      countEl.textContent = open.length;
+      const stat = root.querySelector('[data-stat-orders]');
+      if (stat) stat.textContent = open.length;
+      const newOrders = open.filter((r) => !seen.has(r.id));
+      if (newOrders.length) {
+        newOrders.forEach((r) => seen.add(r.id));
+        const first = newOrders[0];
+        showMapNotice(tr(`Новый заказ: ${first.from} → ${first.to} · ${money(first.offeredPrice)}`, `Жаңа тапсырыс: ${first.from} → ${first.to} · ${money(first.offeredPrice)}`), 'success', 6000);
+      }
+    } catch { /* polling should not break the page */ }
+  }, 12000);
 }
 
 function driverRequestRow(ctx, r, disabled) {
@@ -1177,7 +1193,7 @@ function driverRequestRow(ctx, r, disabled) {
   </div>`;
 }
 
-function takeModal(ctx, r) {
+export function takeModal(ctx, r) {
   if (!r) return;
   if (!ctx.me.verified) return toast('Сначала пройдите верификацию', 'error');
   if (ctx.me.balance <= 0) {
@@ -1213,7 +1229,8 @@ function takeModal(ctx, r) {
           sessionStorage.setItem('koktaxi_notice', JSON.stringify({ text: tr(`Заказ принят. Маршрут открыт на карте. Пассажир заплатит напрямую ${money(res.request.agreedPrice)}.`, `Тапсырыс қабылданды. Маршрут картада ашылды. Жолаушы тікелей ${money(res.request.agreedPrice)} төлейді.`), type: 'success' }));
           close();
           await ctx.refresh();
-          ctx.reload();
+          if (ctx.me.role === 'driver' && window.location.hash !== '#/city') window.location.hash = '#/city';
+          else ctx.reload();
         } catch (err) {
           btn.disabled = false;
           if (err.code === 'BALANCE') {
@@ -1226,7 +1243,7 @@ function takeModal(ctx, r) {
   });
 }
 
-async function declineOrder(ctx, requestId) {
+export async function declineOrder(ctx, requestId) {
   const ok = await confirmModal({
     title: 'Отказаться от заказа?', iconName: 'x', danger: true,
     text: 'Заказ исчезнет из вашей ленты, а ваша ставка будет отозвана. Пассажир не увидит отказ.',
@@ -1265,7 +1282,7 @@ function startDriverPolling(root, ctx, seenList) {
   }, 12000);
 }
 
-function bidModal(ctx, requestId, needVerify, blocked) {
+export function bidModal(ctx, requestId, needVerify, blocked) {
   if (needVerify) return toast('Сначала пройдите верификацию', 'error');
   if (blocked) return toast('Пополните баланс комиссии — заказы не приходят', 'error');
   api('/city/requests').then(({ open }) => {

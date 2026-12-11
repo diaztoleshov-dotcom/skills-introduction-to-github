@@ -141,10 +141,9 @@ await sleep(400);
 
 // 3. Driver city
 await openAs(driver, '#/city');
-await shot('07-city-driver', 'Режим водителя: карта, активная поездка и заказы рядом');
-await page.click('.sheet-peek');
-await sleep(700);
-await shot('08-city-driver-sheet', 'Водитель: баланс комиссии, рейтинг и открытые заявки');
+await shot('07-city-driver', 'Режим водителя: карта с радаром, статистика уровня и заказы рядом');
+await openAs(driver, '#/orders');
+await shot('08-city-driver-orders', 'Водитель: лента заказов с ценой в ₸, багажом и кнопками «Принять» / «Предложить свою цену»');
 
 // 4. Intercity
 await openAs(passenger, '#/intercity');
@@ -179,7 +178,7 @@ await page.click('[data-lang="kk"]');
 await sleep(1200);
 await page.click('.menu-close');
 await sleep(700);
-await shot('16-city-kk', 'Қазақша интерфейс: карта, маршрут и нижняя панель');
+await shot('16-city-kk', 'Қазақша интерфейс: карта, маршрут и боковое меню');
 await page.evaluate(() => localStorage.setItem('koktaxi_lang', 'ru'));
 
 console.log(`Captured ${shots.length} screenshots`);

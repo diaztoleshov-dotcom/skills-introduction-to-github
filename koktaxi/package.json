@@ -9,6 +9,7 @@
     "test": "node scripts/test-sms-provider.mjs && node scripts/smoke.mjs",
     "shots": "node scripts/capture.mjs",
     "shots:passenger": "node scripts/capture-passenger.mjs",
+    "shots:driver": "node scripts/capture-driver.mjs",
     "test:sms": "node scripts/test-sms-provider.mjs"
   },
   "keywords": [],

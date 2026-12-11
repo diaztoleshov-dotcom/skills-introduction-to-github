@@ -12,6 +12,9 @@ import renderProfile from './views/profile.js';
 import renderDriverProfile from './views/driverProfile.js';
 import renderVerification from './views/verification.js';
 import renderAdmin from './views/admin.js';
+import renderDriverOrders from './views/driverOrders.js';
+import renderDriverSettings from './views/driverSettings.js';
+import { applyTheme } from './driverPrefs.js';
 
 const root = document.getElementById('root');
 const state = { me: null, settings: null, activeTrip: null, unread: 0, access: null };
@@ -30,7 +33,9 @@ const ctx = {
 
 const TITLES = {
   city: ['Городские поездки', 'Торгуйтесь и выбирайте лучшее предложение'],
-  cityDriver: ['Городские заказы', 'Ставки на заявки пассажиров рядом'],
+  cityDriver: ['Главная', 'Карта, радар и статистика водителя'],
+  orders: ['Лента заказов', 'Принимайте заказы или предлагайте свою цену'],
+  settings: ['Настройки', 'Тарифы, фильтры и навигатор'],
   intercity: ['Межгород', 'Фиксированные цены, места и багаж'],
   intercityDriver: ['Межгородские рейсы', 'Публикация рейсов и управление местами'],
   trips: ['Мои поездки', 'Город и межгород в одном месте'],
@@ -49,7 +54,9 @@ const TITLES = {
 
 const TITLES_KK = {
   city: ['Қалалық сапарлар', 'Саудаласыңыз және үздік ұсынысты таңдаңыз'],
-  cityDriver: ['Қалалық тапсырыстар', 'Жақын жолаушылардың сұраныстарына ставка'],
+  cityDriver: ['Басты бет', 'Карта, радар және жүргізуші статистикасы'],
+  orders: ['Тапсырыстар лентасы', 'Тапсырыстарды қабылдаңыз немесе баға ұсыныңыз'],
+  settings: ['Параметрлер', 'Тарифтер, сүзгілер және навигатор'],
   intercity: ['Қалааралық', 'Белгіленген баға, орындар және жүк'],
   intercityDriver: ['Қалааралық рейстер', 'Рейстер жариялау және орындарды басқару'],
   trips: ['Менің сапарларым', 'Қала және қалааралық бір жерде'],
@@ -74,13 +81,15 @@ function navFor(role) {
     { hash: '#/admin/users', icon: 'users', label: tr('Пользователи', 'Пайдаланушылар') },
   ];
   if (role === 'driver') return [
-    { hash: '#/city', icon: 'city', label: tr('Городские заказы', 'Қалалық тапсырыстар') },
-    { hash: '#/intercity', icon: 'route', label: tr('Межгород', 'Қалааралық') },
-    { hash: '#/trips', icon: 'history', label: tr('Мои поездки', 'Сапарларым') },
-    { hash: '#/verification', icon: 'camera', label: tr('Верификация', 'Верификация') },
+    { hash: '#/city', icon: 'navigation', label: tr('Главная', 'Басты бет') },
+    { hash: '#/orders', icon: 'list', label: tr('Заказы', 'Тапсырыстар') },
     { hash: '#/wallet', icon: 'wallet', label: tr('Кошелёк', 'Әмиян') },
+    { hash: '#/settings', icon: 'settings', label: tr('Настройки', 'Параметрлер') },
+    { hash: '#/trips', icon: 'history', label: tr('Мои поездки', 'Сапарларым') },
     { hash: '#/chats', icon: 'chat', label: tr('Чаты', 'Чаттар') },
+    { hash: '#/intercity', icon: 'route', label: tr('Межгород', 'Қалааралық') },
     { hash: '#/profile', icon: 'user', label: tr('Профиль', 'Профиль') },
+    { hash: '#/verification', icon: 'camera', label: tr('Верификация', 'Верификация') },
   ];
   return [
     { hash: '#/city', icon: 'city', label: tr('Город', 'Қала') },
@@ -222,8 +231,10 @@ async function renderRoute() {
   if (state.me.role !== 'admin' && route === 'admin') route = 'city';
   if (route === 'verification' && state.me.role !== 'driver') route = 'city';
   if (route === 'wallet' && state.me.role === 'passenger') route = 'city';
+  if (['orders', 'settings'].includes(route) && state.me.role !== 'driver') route = 'city';
 
   document.body.classList.toggle('map-mode', route === 'city');
+  document.body.classList.toggle('driver-shell', state.me.role === 'driver' && route !== 'city');
   const key = state.me.role === 'admin'
     ? `admin${route === 'admin' && parts[1] ? parts[1].charAt(0).toUpperCase() + parts[1].slice(1) : ''}`
     : route === 'city' && state.me.role === 'driver' ? 'cityDriver'
@@ -241,10 +252,6 @@ async function renderRoute() {
       : window.location.hash.startsWith(target);
     a.classList.toggle('active', active);
   });
-  document.querySelectorAll('[data-mobile-nav]').forEach((a) => {
-    a.classList.toggle('active', window.location.hash.startsWith(a.dataset.mobileNav));
-  });
-
   try {
     if (route === 'admin') {
       const page = parts[1] || 'overview';
@@ -252,6 +259,8 @@ async function renderRoute() {
     } else if (route === 'chats') {
       await renderChats(view, ctx, parts[1] || null);
     } else if (route === 'city') await renderCity(view, ctx);
+    else if (route === 'orders') await renderDriverOrders(view, ctx);
+    else if (route === 'settings') await renderDriverSettings(view, ctx);
     else if (route === 'intercity') await renderIntercity(view, ctx);
     else if (route === 'trips') await renderTrips(view, ctx);
     else if (route === 'wallet') await renderWallet(view, ctx);
@@ -310,4 +319,5 @@ document.addEventListener('click', (e) => {
   }
 });
 
+applyTheme();
 boot();

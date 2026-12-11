@@ -14,6 +14,17 @@ const txLabel = (type) => ({
   adjustment: tr('Корректировка', 'Түзету'),
 }[type] || type);
 
+const pluralRu = (n, one, few, many) => {
+  const abs = Math.abs(Number(n) || 0);
+  const mod10 = abs % 10;
+  const mod100 = abs % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+};
+const operationsWord = (n) => tr(`${n} ${pluralRu(n, 'операция', 'операции', 'операций')}`, `${n} операция`);
+
+
 export default async function renderWallet(root, ctx) {
   root.innerHTML = spinnerBlock(tr('Загружаем кошелёк…', 'Әмиян жүктелуде…'));
   let data;
@@ -21,6 +32,8 @@ export default async function renderWallet(root, ctx) {
     root.innerHTML = empty('sos', tr('Не удалось загрузить кошелёк', 'Әмиянды жүктеу мүмкін болмады'), e.message); return;
   }
   const blocked = data.balance <= 0;
+  const stats = ctx.me.driverStats || { completedTrips: 0, progress: 0 };
+  const bonus = stats.bonus ?? ctx.me.bonus ?? 0;
   root.innerHTML = `
     <div class="grid-2 wallet-grid">
       <div class="wallet-hero">
@@ -33,6 +46,7 @@ export default async function renderWallet(root, ctx) {
           <button class="btn btn-lg btn-ghost" data-topup-2000>+2 000 ₸</button>
         </div>
       </div>
+      <div class="stack">
       <div class="card">
         <div class="card-head" style="margin-bottom:10px"><div><div class="card-title">${icon('shield', 'sm')} ${tr('Как работает предоплата', 'Алдын ала төлем қалай жұмыс істейді')}</div><div class="card-sub">${tr('Только для водителей', 'Тек жүргізушілер үшін')}</div></div></div>
         <div class="quick-row"><div class="q-ic">${icon('wallet', 'sm')}</div><div><b>${tr('Пополнение баланса', 'Балансты толықтыру')}</b><span>${tr('Мгновенно, без скрытых сборов', 'Бірден, жасырын алымдарсыз')}</span></div></div>
@@ -42,6 +56,30 @@ export default async function renderWallet(root, ctx) {
         <div class="row between small"><span class="muted">${tr('Комиссия город', 'Қала комиссиясы')}</span><b>${ctx.settings.commissionCity}%</b></div>
         <div class="row between small" style="margin-top:6px"><span class="muted">${tr('Комиссия межгород', 'Қалааралық комиссия')}</span><b>${ctx.settings.commissionIntercity}%</b></div>
       </div>
+      <div class="card wallet-bonus-card">
+        <div class="card-head" style="margin-bottom:8px">
+          <div><div class="card-title">${icon('gift', 'sm')} ${tr('Бонусы', 'Бонустар')}</div><div class="card-sub">${tr('За поездки и активность', 'Сапарлар мен белсенділік үшін')}</div></div>
+          <span class="pill yellow">${money(bonus)}</span>
+        </div>
+        <div class="w-note">${tr('Бонусы начисляются за выполненные заказы и серии поездок. 1 бонус = 1 ₸, списываются вместе с комиссией.', 'Бонустар орындалған тапсырыстар мен сапарлар сериясы үшін есептеледі. 1 бонус = 1 ₸, комиссиямен бірге есептен шығады.')}</div>
+        <div class="bonus-progress"><span style="width:${Math.min(100, (stats.completedTrips % 5) * 20)}%"></span></div>
+        <div class="tiny muted">${tr(`Ещё ${Math.max(0, 5 - (stats.completedTrips % 5))} ${pluralRu(Math.max(0, 5 - (stats.completedTrips % 5)), 'поездка', 'поездки', 'поездок')} до следующего бонуса`, `Келесі бонусқа дейін ${Math.max(0, 5 - (stats.completedTrips % 5))} сапар`)}</div>
+      </div>
+      </div>
+    </div>
+
+    <div class="notice wallet-warning" style="margin-top:18px;border-color:rgba(255,95,102,.28);background:var(--red-soft);color:#ffc0c3">
+      ${icon('ban', 'sm')}
+      <div><b>${tr('Ценовой сговор запрещён.', 'Баға сөз байласуына тыйым салынған.')}</b> ${tr('Не согласовывайте цены с другими водителями и не координируйте ставки. За нарушение — блокировка аккаунта.', 'Басқа жүргізушілермен бағаны келіспеңіз және ставкаларды үйлестірмеңіз. Бұзушылық үшін аккаунт блокталады.')}</div>
+    </div>
+
+    <div class="section" style="margin-top:22px">
+      <div class="section-title"><h3>${icon('credit-card', 'sm')} ${tr('Способы оплаты', 'Төлем әдістері')}</h3><span class="muted small">${tr('Пассажир платит напрямую', 'Жолаушы тікелей төлейді')}</span></div>
+      <div class="grid-2 payment-grid">
+        <div class="card tight payment-method"><div class="q-ic">${icon('wallet', 'sm')}</div><div><b>${tr('Наличные', 'Қолма-қол')}</b><span>${tr('Пассажир передаёт сумму водителю после поездки', 'Жолаушы сапардан кейін соманы жүргізушіге береді')}</span></div></div>
+        <div class="card tight payment-method"><div class="q-ic">${icon('credit-card', 'sm')}</div><div><b>${tr('Перевод на карту', 'Картаға аударым')}</b><span>${tr('Kaspi или банковский перевод по договорённости', 'Kaspi немесе банк аударымы келісім бойынша')}</span></div></div>
+      </div>
+      <div class="hint" style="margin-top:8px">${tr('KokTaxi не принимает деньги пассажира. Комиссия списывается только с баланса водителя.', 'KokTaxi жолаушы ақшасын қабылдамайды. Комиссия тек жүргізуші балансынан алынады.')}</div>
     </div>
 
     ${blocked ? `<div class="gate" style="margin-top:18px">
@@ -51,7 +89,7 @@ export default async function renderWallet(root, ctx) {
     </div>` : ''}
 
     <div class="section" style="margin-top:22px">
-      <div class="section-title"><h3>${icon('history', 'sm')} ${tr('История операций', 'Операциялар тарихы')}</h3><span class="muted small">${tr(`${data.transactions.length} операций`, `${data.transactions.length} операция`)}</span></div>
+      <div class="section-title"><h3>${icon('history', 'sm')} ${tr('История операций', 'Операциялар тарихы')}</h3><span class="muted small">${operationsWord(data.transactions.length)}</span></div>
       <div class="card tight">
         ${data.transactions.length ? data.transactions.map((tx) => {
           const meta = TX_META[tx.type] || { icon: 'info', tone: '', label: tx.type };

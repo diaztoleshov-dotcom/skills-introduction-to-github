@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KokTaxi · водительское приложение</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0d11; --panel:#151a22; --line:rgba(255,255,255,.1); --text:#f3f5f8; --muted:#98a1b2; --yellow:#ffd60a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background: radial-gradient(900px 500px at 80% 0%, rgba(255,214,10,.12), transparent 60%), var(--bg); color:var(--text); font:15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding:34px 18px 60px; }
+  header { max-width:1120px; margin:0 auto 28px; }
+  h1 { font-size:clamp(28px,5vw,44px); line-height:1.05; letter-spacing:-1.4px; margin:0 0 10px; max-width:780px; }
+  header p { color:var(--muted); max-width:760px; margin:0; }
+  .grid { max-width:1120px; margin:0 auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:22px; align-items:start; }
+  .shot { margin:0; background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:10px; }
+  .shot img { display:block; width:100%; height:auto; border-radius:12px; background:#0b0d11; }
+  .shot figcaption { color:var(--muted); font-size:12px; line-height:1.4; padding:10px 4px 3px; }
+  .shot a { display:block; }
+</style></head>
+<body>
+<header>
+  <h1>KokTaxi: водительское приложение</h1>
+  <p>Карта с радаром поиска клиентов, статистика уровня и доходов, лента заказов с ценой в тенге, кошелёк с бонусами и настройки тарифов и заказов. Мобильный интерфейс 390 px, русский и қазақша.</p>
+</header>
+<main class="grid">
+    <figure class="shot">
+      <a href="./drv-01-home.png" target="_blank" rel="noopener"><img src="./drv-01-home.png" alt="Главный экран водителя: карта, пульсирующий радар и блок статистики — уровень, доход, бонусы, баланс" loading="lazy" /></a>
+      <figcaption>Главный экран водителя: карта, пульсирующий радар и блок статистики — уровень, доход, бонусы, баланс</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./drv-02-orders.png" target="_blank" rel="noopener"><img src="./drv-02-orders.png" alt="Лента заказов: расстояние, маршрут, стоимость в ₸, багаж и крупные кнопки «Принять» / «Предложить свою цену»" loading="lazy" /></a>
+      <figcaption>Лента заказов: расстояние, маршрут, стоимость в ₸, багаж и крупные кнопки «Принять» / «Предложить свою цену»</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./drv-02b-orders-actions.png" target="_blank" rel="noopener"><img src="./drv-02b-orders-actions.png" alt="Карточка заказа: крупные кнопки «Принять» и «Предложить свою цену», багаж и навигатор" loading="lazy" /></a>
+      <figcaption>Карточка заказа: крупные кнопки «Принять» и «Предложить свою цену», багаж и навигатор</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./drv-03-bid.png" target="_blank" rel="noopener"><img src="./drv-03-bid.png" alt="Предложение своей цены: сумма, время подачи, комментарий и комиссия с баланса" loading="lazy" /></a>
+      <figcaption>Предложение своей цены: сумма, время подачи, комментарий и комиссия с баланса</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./drv-04-wallet.png" target="_blank" rel="noopener"><img src="./drv-04-wallet.png" alt="Кошелёк: баланс в тенге, «Пополнить», бонусы, предупреждение о ценовом сговоре и способы оплаты" loading="lazy" /></a>
+      <figcaption>Кошелёк: баланс в тенге, «Пополнить», бонусы, предупреждение о ценовом сговоре и способы оплаты</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./drv-04b-wallet-bonus.png" target="_blank" rel="noopener"><img src="./drv-04b-wallet-bonus.png" alt="Кошелёк (низ): бонусы, запрет ценового сговора и способы оплаты — наличные и перевод на карту" loading="lazy" /></a>
+      <figcaption>Кошелёк (низ): бонусы, запрет ценового сговора и способы оплаты — наличные и перевод на карту</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./drv-05-settings-tariffs.png" target="_blank" rel="noopener"><img src="./drv-05-settings-tariffs.png" alt="Настройки · Тарифы: классы «Эконом», «Без торга» и другие, выбор автомобиля" loading="lazy" /></a>
+      <figcaption>Настройки · Тарифы: классы «Эконом», «Без торга» и другие, выбор автомобиля</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./drv-05b-settings-car.png" target="_blank" rel="noopener"><img src="./drv-05b-settings-car.png" alt="Настройки · Тарифы (низ): выбор автомобиля, который видят пассажиры" loading="lazy" /></a>
+      <figcaption>Настройки · Тарифы (низ): выбор автомобиля, который видят пассажиры</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./drv-06-settings-orders.png" target="_blank" rel="noopener"><img src="./drv-06-settings-orders.png" alt="Настройки · Заказы: фильтр входящих, тёмный режим, звуки, цепочка заказов, быстрый переход и навигатор" loading="lazy" /></a>
+      <figcaption>Настройки · Заказы: фильтр входящих, тёмный режим, звуки, цепочка заказов, быстрый переход и навигатор</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./drv-06b-settings-navigator.png" target="_blank" rel="noopener"><img src="./drv-06b-settings-navigator.png" alt="Настройки · Заказы (низ): выбор навигатора — Яндекс Карты, 2ГИС или Google Maps" loading="lazy" /></a>
+      <figcaption>Настройки · Заказы (низ): выбор навигатора — Яндекс Карты, 2ГИС или Google Maps</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./drv-07-light.png" target="_blank" rel="noopener"><img src="./drv-07-light.png" alt="Светлая тема водительского приложения" loading="lazy" /></a>
+      <figcaption>Светлая тема водительского приложения</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./drv-08-home-kk.png" target="_blank" rel="noopener"><img src="./drv-08-home-kk.png" alt="Басты экран қазақша: карта, радар және жүргізуші статистикасы" loading="lazy" /></a>
+      <figcaption>Басты экран қазақша: карта, радар және жүргізуші статистикасы</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./drv-09-menu.png" target="_blank" rel="noopener"><img src="./drv-09-menu.png" alt="Боковое меню: главная, заказы, кошелёк, настройки и остальные разделы" loading="lazy" /></a>
+      <figcaption>Боковое меню: главная, заказы, кошелёк, настройки и остальные разделы</figcaption>
+    </figure>
+</main>
+</body></html>
