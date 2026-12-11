@@ -7,7 +7,7 @@
 - Google-вход: `server/google.js` + Firebase Web SDK в `public/js/views/auth.js`; конфиг через `FIREBASE_*`, проверка ID-токена через Identity Toolkit.
 - `node scripts/capture.mjs` — пересобрать 16 скриншотов и галерею `public/screenshots/index.html`.
 - `node scripts/capture-passenger.mjs` — 7 скриншотов пассажирского потока и `public/screenshots/passenger.html`; нужен запущенный сервер и Chromium `/usr/bin/chromium`.
-- `node scripts/capture-driver.mjs` — 13 скриншотов водительского приложения и `public/screenshots/driver.html`; сбрасывает демо-данные и отменяет активную поездку `r_active`, чтобы показать главный экран со статистикой.
+- `node scripts/capture-driver.mjs` — 14 скриншотов водительского приложения и `public/screenshots/driver.html`; сбрасывает демо-данные и отменяет активную поездку `r_active`, чтобы показать главный экран со статистикой.
 
 ## Архитектура
 - `server/index.js` — все API-роуты, сессии в `db.sessions`, бизнес-правила баланса и комиссии.
@@ -24,6 +24,7 @@
 - Водительский главный экран — карта на весь экран, пульсирующий `.driver-radar`, карточка статистики `.driver-stats-card` и плавающая кнопка `.driver-quick-btn`; нижней панели вкладок нет.
 - Лента заказов — `views/driverOrders.js` (`#/orders`), настройки — `views/driverSettings.js` (`#/settings`); настройки водителя хранятся в `localStorage.koktaxi_driver_prefs` (`driverPrefs.js`): тарифы, фильтр, тёмная тема, звук, цепочка заказов, навигатор.
 - На немаповых экранах водителя `body.driver-shell` скрывает дублирующий заголовок топбара; тема переключается классом `body.light-mode`.
+- На 621–980px статический сайдбар скрыт, но открывается как drawer: на карте — `.map-top [data-menu-toggle]`, на остальных экранах — `.menu-btn` в топбаре.
 - Breakpoint 390 px: проверять `document.body.scrollWidth === 390`; у `.ic-card` и `.pill` обязательны `min-width: 0` / перенос, иначе межгород даёт горизонтальный скролл.
 - Чат на мобильном: `.chat-list-panel.hide-mobile` скрывается, `.chat-panel` занимает высоту экрана; шапка чата переносит кнопки на вторую строку.
 - Язык: `tr(ru, kk)` из `public/js/i18n.js` для динамических строк; `applyI18n()` — для статических. Валюта всегда `₸`.

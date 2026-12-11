@@ -1546,3 +1546,32 @@ body.light-mode .switch.on { background: var(--yellow); }
 .driver-filter-chips { flex-wrap: wrap; overflow: visible; }
 .wallet-warning .icon { color: var(--red); }
 .driver-home .map-notice-host { left: 12px; transform: none; width: min(74%, 380px); }
+
+/* Sidebar drawer for tablet widths (the static sidebar is hidden below 980px) */
+@media (min-width: 621px) and (max-width: 980px) {
+  .sidebar {
+    display: flex;
+    position: fixed;
+    z-index: 1200;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(86vw, 310px);
+    height: 100dvh;
+    transform: translateX(-104%);
+    transition: transform .28s cubic-bezier(.2, .8, .2, 1);
+    box-shadow: 30px 0 80px rgba(0, 0, 0, .55);
+    background: #10141b;
+    padding: 18px 14px calc(18px + env(safe-area-inset-bottom));
+  }
+  body.menu-open .sidebar { transform: translateX(0); }
+  body.menu-open .menu-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    background: rgba(0, 0, 0, .62);
+    backdrop-filter: blur(2px);
+  }
+  .menu-btn { display: inline-flex; }
+}

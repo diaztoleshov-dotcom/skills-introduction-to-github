@@ -162,6 +162,24 @@ await page.evaluate(() => document.querySelector('.map-top [data-menu-toggle]').
 await sleep(700);
 await shot('drv-09-menu', 'Боковое меню: главная, заказы, кошелёк, настройки и остальные разделы');
 
+// 10. Left sidebar on tablet / small laptop
+const tablet = await browser.newPage();
+await tablet.setViewport({ width: 800, height: 900, deviceScaleFactor: 1 });
+await tablet.goto(`${BASE}/css/styles.css`, { waitUntil: 'domcontentloaded' });
+await tablet.evaluate(({ token }) => {
+  localStorage.setItem('koktaxi_token', token);
+  localStorage.setItem('koktaxi_lang', 'ru');
+  localStorage.removeItem('koktaxi_driver_prefs');
+  sessionStorage.clear();
+}, { token: driver.token });
+await tablet.goto(`${BASE}/?t=${Date.now()}#/city`, { waitUntil: 'networkidle0' });
+await tablet.waitForSelector('.map-top [data-menu-toggle]', { timeout: 15000 });
+await tablet.click('.map-top [data-menu-toggle]');
+await sleep(700);
+await tablet.screenshot({ path: path.join(OUT, 'drv-10-menu-tablet.png') });
+shots.push({ file: 'drv-10-menu-tablet.png', caption: 'Левое боковое меню на планшете: тот же список и порядок, что и на мобильном' });
+await tablet.close();
+
 console.log(`Captured ${shots.length} screenshots`);
 console.log('Browser errors:', errors.length ? errors.slice(0, 10) : 'none');
 await browser.close();
