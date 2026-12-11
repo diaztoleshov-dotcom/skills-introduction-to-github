@@ -63,7 +63,7 @@ function cityActiveCard(ctx, trip) {
   const isDriver = trip.role === 'driver';
   const price = trip.price;
   const commission = Math.round(price * (trip.commission || 0)) / 100;
-  const payLabel = trip.paymentMethod === 'transfer' ? tr('переводом', 'аударыммен') : tr('наличными', 'қолма-қол');
+  const payLabel = trip.paymentMethod === 'transfer' ? tr('переводом на Kaspi', 'Kaspi-ге аударыммен') : tr('наличными', 'қолма-қол');
   return `<div class="trip-card live" style="margin-bottom:18px">
     <div class="trip-head">
       <div class="row">
@@ -96,69 +96,140 @@ function cityActiveCard(ctx, trip) {
 }
 
 /* ============================== PASSENGER ============================== */
-function renderPassengerLegacy(root, ctx, data) {
-  const active = data.active?.type === 'city' ? data.active : null;
-  const mine = data.mine.filter((r) => r.passengerId === ctx.me.id);
-  const history = mine.filter((r) => ['completed', 'cancelled'].includes(r.status));
 
-  root.innerHTML = `
-    <div class="mode-hero">
-      <div class="mode-banner">
-        <div class="mode-icon">${icon('city', 'lg')}</div>
-        <h2>Городские поездки с торгами</h2>
-        <p>Назовите свою цену — водители рядом сделают ставки. Выберите лучшее предложение и оплатите поездку водителю напрямую.</p>
-        <div class="row wrap" style="margin-top:18px;gap:8px">
-          <button class="btn btn-primary" data-new>${icon('plus', 'sm')} Новая заявка</button>
-          <span class="pill">${icon('users', 'sm')} ${data.open.length + mine.filter((r) => r.status === 'open').length} активных заявок</span>
-          <span class="pill yellow">${icon('percent', 'sm')} комиссия ${data.settings.commissionCity}% платит водитель</span>
-        </div>
-      </div>
-      <div class="quick-card">
-        <div class="row between" style="margin-bottom:6px"><b style="font-size:13px">Как это работает</b><span class="pill">3 шага</span></div>
-        <div class="quick-row"><div class="q-ic">${icon('map-pin', 'sm')}</div><div><b>Маршрут и цена</b><span>Укажите адреса и предложите сумму</span></div></div>
-        <div class="quick-row"><div class="q-ic">${icon('users', 'sm')}</div><div><b>Ставки водителей</b><span>Сравните цену, ETA и рейтинг</span></div></div>
-        <div class="quick-row"><div class="q-ic">${icon('wallet', 'sm')}</div><div><b>Оплата напрямую</b><span>Наличные или перевод водителю</span></div></div>
-      </div>
-    </div>
+const FLOW_KEY = 'koktaxi_passenger_flow';
+const RECENT_KEY = 'koktaxi_recent_addresses';
+const PF_DEFAULT_POINT = { lat: 43.2389, lng: 76.8897 };
 
-    ${cityMapShell({ drivers: data.map?.drivers?.length || 0, routes: data.map?.requests?.length || 0, active: !!active })}
+const PF_TARIFFS = [
+  { id: 'econom', name: 'Эконом', kk: 'Эконом', icon: 'car', seats: 4, mult: 1, note: 'Самый доступный', noteKk: 'Ең қолжетімді' },
+  { id: 'econom_plus', name: 'Эконом+', kk: 'Эконом+', icon: 'car', seats: 4, mult: 1.15, note: 'Чуть комфортнее', noteKk: 'Сәл жайлырақ' },
+  { id: 'no_haggle', name: 'Без торга', kk: 'Саудасыз', icon: 'shield', seats: 4, mult: 1.25, note: 'Фиксированная цена', noteKk: 'Белгіленген баға' },
+  { id: 'comfort', name: 'Комфорт', kk: 'Комфорт', icon: 'sparkles', seats: 4, mult: 1.5, note: 'Новые авто', noteKk: 'Жаңа көліктер' },
+  { id: 'minivan', name: 'Минивэн', kk: 'Минивэн', icon: 'users', seats: 6, mult: 1.7, note: 'До 6 мест', noteKk: '6 орынға дейін' },
+];
 
-    ${active ? `<div class="section-title"><h3>${icon('car', 'sm')} Текущая поездка</h3></div>${cityActiveCard(ctx, active)}` : ''}
+const PF_PLACES = [
+  { label: 'Кок-Тобе', kk: 'Көк-Төбе', detail: 'Алматы · смотровая площадка', detailKk: 'Алматы · шолу алаңы', point: { lat: 43.2340, lng: 76.9765 } },
+  { label: 'Аэропорт Алматы', kk: 'Алматы әуежайы', detail: 'Терминал 1', detailKk: '1 терминал', point: { lat: 43.3521, lng: 77.0405 } },
+  { label: 'Медеу', kk: 'Медеу', detail: 'Высокогорный каток', detailKk: 'Биік таудағы мұз айдыны', point: { lat: 43.1574, lng: 77.0590 } },
+  { label: 'ТРЦ Mega Alma-Ata', kk: 'Mega Alma-Ata СОО', detail: 'Розыбакиева, 247', detailKk: 'Розыбакиев, 247', point: { lat: 43.2380, lng: 76.9270 } },
+  { label: 'Вокзал Алматы-1', kk: 'Алматы-1 вокзалы', detail: 'Вокзальная площадь', detailKk: 'Вокзал алаңы', point: { lat: 43.2740, lng: 76.9440 } },
+  { label: 'Площадь Республики', kk: 'Республика алаңы', detail: 'Центр города', detailKk: 'Қала орталығы', point: { lat: 43.2380, lng: 76.9450 } },
+];
 
-    <div class="section">
-      <div class="section-title">
-        <h3>${icon('clock', 'sm')} Мои заявки</h3>
-        <button class="btn btn-sm btn-ghost" data-refresh>${icon('refresh', 'sm')} Обновить</button>
-      </div>
-      ${mine.length ? `<div class="list">${mine.map((r) => passengerRequestRow(ctx, r)).join('')}</div>`
-        : empty('city', 'Пока нет заявок', 'Создайте первую городскую заявку — водители поблизости увидят её и предложат цену.')}
-    </div>
+const PF_SAVED = [
+  { label: 'Дом', kk: 'Үй', detail: 'ул. Абая, 10', detailKk: 'Абай к-сі, 10', point: { lat: 43.2380, lng: 76.8890 } },
+  { label: 'Работа', kk: 'Жұмыс', detail: 'пр. Достык, 210', detailKk: 'Достық д-лы, 210', point: { lat: 43.2350, lng: 76.9250 } },
+  { label: 'Аэропорт', kk: 'Әуежай', detail: 'Аэропорт Алматы', detailKk: 'Алматы әуежайы', point: { lat: 43.3521, lng: 77.0405 } },
+];
 
-    <div class="section">
-      <div class="section-title"><h3>${icon('history', 'sm')} История</h3></div>
-      ${history.length ? `<div class="list">${history.map((r) => passengerHistoryRow(ctx, r)).join('')}</div>` : empty('history', 'История пуста', 'Завершённые поездки появятся здесь.')}
-    </div>`;
+function defaultFlow() {
+  return {
+    step: 'home',
+    from: tr('Моё местоположение', 'Менің орным'),
+    fromPoint: { ...PF_DEFAULT_POINT },
+    to: '',
+    toPoint: null,
+    price: 1500,
+    tariff: 'econom',
+    payment: 'cash',
+    luggage: false,
+    autoAccept: false,
+    promo: '',
+    comment: '',
+    entrance: '',
+    extraPoint: null,
+    activeField: 'to',
+    routeTab: 'reco',
+    requestId: null,
+    searchStartedAt: null,
+  };
+}
 
-  bind(root, '[data-topup]', 'click', () => openTopup(ctx, 1000));
-  bind(root, '[data-driver-profile]', 'click', (e) => { location.hash = `#/driver/${e.currentTarget.dataset.driverProfile}`; });
-  bind(root, '[data-new]', 'click', () => newRequestModal(ctx));
-  bind(root, '[data-refresh]', 'click', () => ctx.reload());
-  bind(root, '[data-chat]', 'click', (e) => { location.hash = `#/chats/${e.currentTarget.dataset.chat}`; });
-  bind(root, '[data-call]', 'click', () => startCall(ctx, active?.peer, active ? { type: 'city', id: active.id } : null));
-  bind(root, '[data-sos]', 'click', () => openSos(ctx, active ? `${active.from} → ${active.to}` : '', active ? { type: 'city', id: active.id } : null));
-  bind(root, '[data-start]', 'click', () => tripAction(ctx, `/city/requests/${active.id}/start`, 'Поездка началась'));
-  bind(root, '[data-complete]', 'click', () => completeCity(ctx, active));
-  bind(root, '[data-cancel]', 'click', () => cancelCity(ctx, active));
-  bind(root, '[data-bids]', 'click', (e) => bidsModal(ctx, e.currentTarget.dataset.bids));
-  bind(root, '[data-review]', 'click', (e) => {
-    const { reviewTo, reviewName, reviewTrip } = e.currentTarget.dataset;
-    openReview(ctx, { toId: reviewTo, name: reviewName, tripRef: { type: 'city', id: reviewTrip } });
-  });
-  mountCityMap(root, data.map || {}, {
-    onRequest(r) {
-      if (r.passengerId === ctx.me.id && r.status === 'open') bidsModal(ctx, r.id);
-    },
-  });
+function loadFlow() {
+  const base = defaultFlow();
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(FLOW_KEY) || 'null');
+    if (raw && typeof raw === 'object') Object.assign(base, raw);
+  } catch { /* ignore broken state */ }
+  if (!PF_TARIFFS.some((t) => t.id === base.tariff)) base.tariff = 'econom';
+  if (!['cash', 'transfer'].includes(base.payment)) base.payment = 'cash';
+  if (!['home', 'route', 'checkout', 'searching'].includes(base.step)) base.step = 'home';
+  return base;
+}
+
+function saveFlow(flow) {
+  try { sessionStorage.setItem(FLOW_KEY, JSON.stringify(flow)); } catch { /* ignore */ }
+}
+
+function resetFlow() {
+  try { sessionStorage.removeItem(FLOW_KEY); } catch { /* ignore */ }
+}
+
+function pfKm(a, b) {
+  if (!a || !b) return 4.2;
+  const R = 6371;
+  const rad = (d) => d * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function pfTariff(id) {
+  return PF_TARIFFS.find((t) => t.id === id) || PF_TARIFFS[0];
+}
+
+function pfEstimate(flow) {
+  const km = pfKm(flow.fromPoint, flow.toPoint);
+  const base = 600 + km * 230;
+  return Math.max(700, Math.min(20000, Math.round((base * pfTariff(flow.tariff).mult) / 50) * 50));
+}
+
+function pfEta(flow) {
+  return Math.max(4, Math.round(pfKm(flow.fromPoint, flow.toPoint) * 2.6 + 2));
+}
+
+function pfCoords(p) {
+  return p ? `${Number(p.lat).toFixed(4)}, ${Number(p.lng).toFixed(4)}` : '';
+}
+
+function pfLabel(p) { return tr(p.label, p.kk || p.label); }
+function pfDetail(p) { return tr(p.detail || '', p.detailKk || p.detail || ''); }
+function pfPayLabel(payment) { return payment === 'transfer' ? tr('Перевод на Kaspi', 'Kaspi-ге аударым') : tr('Наличные', 'Қолма-қол'); }
+
+function pfRecents() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+    if (Array.isArray(saved) && saved.length) return saved.slice(0, 4);
+  } catch { /* ignore */ }
+  return PF_PLACES.slice(0, 4);
+}
+
+function pfRemember(place) {
+  try {
+    const list = pfRecents().filter((p) => p.label !== place.label);
+    list.unshift(place);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 5)));
+  } catch { /* ignore */ }
+}
+
+function pfTimerText(startedAt) {
+  const seconds = Math.max(0, Math.floor((Date.now() - Number(startedAt || Date.now())) / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function pickupCardHtml(flow) {
+  return `<div class="pf-pickup">
+    <span class="pf-pickup-ic">${icon('map-pin', 'sm')}</span>
+    <span class="pf-pickup-main">
+      <small>${tr('Место посадки', 'Отырғызу орны')}</small>
+      <b>${esc(flow.from || tr('Моё местоположение', 'Менің орным'))}</b>
+      <span>${flow.fromPoint ? pfCoords(flow.fromPoint) : tr('Определяем адрес…', 'Мекенжай анықталуда…')}</span>
+    </span>
+    <button type="button" class="pf-pickup-edit" data-edit-pickup>${tr('Изменить', 'Өзгерту')}</button>
+  </div>`;
 }
 
 function mapTopBar(ctx) {
@@ -193,126 +264,85 @@ function showMapNotice(text, type = 'info', ms = 5200) {
 
 function renderPassenger(root, ctx, data) {
   const active = data.active?.type === 'city' ? data.active : null;
-  const drivers = data.map?.drivers?.length || 0;
-  const sheetOpen = sessionStorage.getItem('koktaxi_sheet') === 'open';
-  const geo = { lat: 43.2389, lng: 76.8897, label: tr('Моё местоположение', 'Менің орным') };
-  let dropPoint = null;
-  let pickMode = null;
+  if (active) return renderPassengerActive(root, ctx, data, active);
 
+  const flow = loadFlow();
+  if (flow.step === 'searching') {
+    const req = flow.requestId ? data.mine.find((r) => r.id === flow.requestId) : null;
+    if (!req) {
+      flow.step = 'home';
+      flow.requestId = null;
+      flow.searchStartedAt = null;
+      saveFlow(flow);
+    } else if (req.status !== 'open') {
+      flow.step = 'home';
+      flow.requestId = null;
+      flow.searchStartedAt = null;
+      saveFlow(flow);
+      ctx.refresh().then(() => ctx.reload()).catch(() => {});
+      return;
+    }
+  }
+  renderPassengerFlow(root, ctx, data, flow);
+}
+
+function renderPassengerActive(root, ctx, data, active) {
   root.innerHTML = `
     <div class="city-map-screen" id="city-map-screen">
       <div id="city-map" class="map-full"></div>
       ${mapTopBar(ctx)}
       <div class="map-notice-host" id="map-notice"></div>
-      <button class="map-locate" data-locate aria-label="${tr('Моё местоположение', 'Менің орным')}">${icon('map-pin')}</button>
-      <div class="map-sheet ${sheetOpen ? 'open' : ''}" id="city-sheet">
-        <button class="sheet-grip" data-sheet-toggle aria-label="${tr('Открыть панель', 'Панельді ашу')}"><span></span></button>
-        <button class="sheet-peek" data-sheet-toggle>
-          <div>
-            <small>${tr('Городские поездки', 'Қалалық сапарлар')}</small>
-            <b>${active ? tr('Поездка в пути', 'Сапар жолда') : tr('Куда едем?', 'Қайда барамыз?')}</b>
-            <span>${active ? `${esc(active.from)} → ${esc(active.to)}` : tr('Свайп вверх · маршрут и цена', 'Жоғары сырғыту · маршрут және баға')}</span>
-          </div>
-          <span class="peek-badge">${active ? money(active.price) : tr('от 1 000 ₸', '1 000 ₸-ден')}</span>
-        </button>
-        <div class="sheet-body">
-          ${active ? cityActiveCard(ctx, active) : ''}
-          <div class="sheet-head">
-            <div><h3>${tr('Новая заявка', 'Жаңа сұраныс')}</h3><p>${tr('Водители рядом предложат свою цену', 'Жақын жүргізушілер өз бағасын ұсынады')}</p></div>
-            <span class="pill yellow">${drivers} ${tr('машин рядом', 'көлік жақын')}</span>
-          </div>
-          <div class="route-inputs">
-            <div class="route-line"><span class="route-dot pickup"></span><span class="route-line-bar"></span><span class="route-dot drop"></span></div>
-            <div class="route-fields">
-              <div class="route-field">
-                <input class="input" id="req-from" value="${tr('Моё местоположение', 'Менің орным')}" placeholder="${tr('Откуда', 'Қайдан')}" autocomplete="off" />
-                <button type="button" data-pick="from" title="${tr('Выбрать на карте', 'Картадан таңдау')}">${icon('map-pin', 'sm')}</button>
-              </div>
-              <div class="route-field">
-                <input class="input" id="req-to" placeholder="${tr('Куда', 'Қайда')}" autocomplete="off" />
-                <button type="button" data-pick="to" title="${tr('Выбрать на карте', 'Картадан таңдау')}">${icon('map-pin', 'sm')}</button>
-              </div>
-            </div>
-            <button type="button" class="route-swap" data-swap title="${tr('Поменять местами', 'Орындарын ауыстыру')}">${icon('refresh', 'sm')}</button>
-          </div>
-          <div class="pass-price-row">
-            <div class="pass-block">
-              <label>${tr('Пассажиры', 'Жолаушылар')}</label>
-              <div class="big-stepper"><button type="button" data-pass="-1">−</button><b id="req-passengers-value">1</b><button type="button" data-pass="1">+</button></div>
-              <input type="hidden" id="req-passengers" value="1" />
-            </div>
-            <div class="price-block">
-              <label>${tr('Ваша цена', 'Сіздің бағаңыз')}</label>
-              <div class="price-big"><input id="req-price" inputmode="numeric" value="1500" /><span>₸</span></div>
-            </div>
-          </div>
-          <div class="price-chips">
-            ${[1000, 1500, 2000, 2500].map((p, i) => `<button type="button" class="${i === 1 ? 'active' : ''}" data-price="${p}">${p.toLocaleString('ru-RU')} ₸</button>`).join('')}
-          </div>
-          <label class="check-row">
-            <input type="checkbox" id="req-luggage" />
-            <span class="checkbox">${icon('check', 'sm')}</span>
-            <div><b>${tr('Есть багаж', 'Жүк бар')}</b><small>${tr('Сумка или чемодан в багажнике', 'Сөмке немесе шабадан')}</small></div>
-          </label>
-          <div class="field" style="margin-top:14px">
-            <label>${tr('Оплата водителю', 'Жүргізушіге төлем')}</label>
-            <div class="segmented wide" id="req-pay">
-              <button type="button" class="active" data-pay="cash">${icon('wallet', 'sm')} ${tr('Наличные', 'Қолма-қол')}</button>
-              <button type="button" data-pay="transfer">${icon('credit-card', 'sm')} ${tr('Перевод', 'Аударым')}</button>
-            </div>
-          </div>
-          <div class="field">
-            <label>${tr('Комментарий для водителя', 'Жүргізушіге түсініктеме')}</label>
-            <textarea class="input" id="req-comment" placeholder="${tr('Подъезд, ориентир, багаж, детское кресло…', 'Кіреберіс, бағдар, жүк, балалар креслосы…')}"></textarea>
-          </div>
-          <div class="notice yellow">${icon('wallet', 'sm')}<div>${tr('Оплата только водителю: наличными или переводом. Приложение деньги не принимает.', 'Төлем тек жүргізушіге: қолма-қол немесе аударым. Қосымша ақша қабылдамайды.')}</div></div>
-          <button class="btn btn-primary btn-lg btn-block sheet-submit" id="req-submit">${icon('send', 'sm')} ${tr('Опубликовать заявку', 'Сұранысты жариялау')}</button>
-          <div class="sheet-safe">${icon('shield', 'sm')} ${tr('Геопоиск по вашему местоположению · радиус', 'Геоіздеу орныңыз бойынша · радиус')} ${data.radiusKm || data.settings.cityRadiusKm} ${tr('км', 'км')}</div>
-        </div>
+      <div class="map-sheet open" id="city-sheet">
+        <div class="sheet-grip"><span></span></div>
+        <div class="sheet-body">${cityActiveCard(ctx, active)}</div>
       </div>
     </div>`;
 
   bindMapChrome(root, ctx);
-  const screen = root.querySelector('#city-map-screen');
-  const sheet = root.querySelector('#city-sheet');
-  const setSheet = (open) => {
-    sheet.classList.toggle('open', open);
-    sessionStorage.setItem('koktaxi_sheet', open ? 'open' : 'closed');
-  };
-  bind(root, '[data-sheet-toggle]', 'click', () => setSheet(!sheet.classList.contains('open')));
-  let touchY = 0;
-  sheet.addEventListener('touchstart', (e) => { touchY = e.touches[0].clientY; }, { passive: true });
-  sheet.addEventListener('touchend', (e) => {
-    const dy = e.changedTouches[0].clientY - touchY;
-    if (dy < -35) setSheet(true);
-    else if (dy > 35) setSheet(false);
-  }, { passive: true });
+  mountCityMap(root, data.map || {}, {});
+  bind(root, '[data-chat]', 'click', (e) => { location.hash = `#/chats/${e.currentTarget.dataset.chat}`; });
+  bind(root, '[data-call]', 'click', () => startCall(ctx, active.peer, { type: 'city', id: active.id }));
+  bind(root, '[data-sos]', 'click', () => openSos(ctx, `${active.from} → ${active.to}`, { type: 'city', id: active.id }));
+  bind(root, '[data-cancel]', 'click', () => cancelCity(ctx, active));
+  bind(root, '[data-driver-profile]', 'click', (e) => { location.hash = `#/driver/${e.currentTarget.dataset.driverProfile}`; });
+  bind(root, '[data-review]', 'click', (e) => {
+    const { reviewTo, reviewName, reviewTrip } = e.currentTarget.dataset;
+    openReview(ctx, { toId: reviewTo, name: reviewName, tripRef: { type: 'city', id: reviewTrip } });
+  });
+  applyI18n(root);
+}
 
-  const passInput = root.querySelector('#req-passengers');
-  const passValue = root.querySelector('#req-passengers-value');
-  bind(root, '[data-pass]', 'click', (e) => {
-    const next = Math.min(4, Math.max(1, Number(passInput.value) + Number(e.currentTarget.dataset.pass)));
-    passInput.value = next; passValue.textContent = next;
-  });
-  const priceInput = root.querySelector('#req-price');
-  bind(root, '[data-price]', 'click', (e) => {
-    priceInput.value = e.currentTarget.dataset.price;
-    root.querySelectorAll('[data-price]').forEach((b) => b.classList.remove('active'));
-    e.currentTarget.classList.add('active');
-  });
-  root.querySelector('#req-pay').querySelectorAll('[data-pay]').forEach((b) => b.addEventListener('click', () => {
-    root.querySelectorAll('#req-pay [data-pay]').forEach((x) => x.classList.remove('active'));
-    b.classList.add('active');
-  }));
-  root.querySelector('[data-swap]').addEventListener('click', () => {
-    const a = root.querySelector('#req-from');
-    const b = root.querySelector('#req-to');
-    const tmp = a.value; a.value = b.value; b.value = tmp;
-  });
-  root.querySelector('[data-locate]').addEventListener('click', () => {
-    locate();
-    showMapNotice(tr('Определяем ваше местоположение…', 'Орныңызды анықтаймыз…'), 'info', 2400);
-  });
+function renderPassengerFlow(root, ctx, data, flow) {
+  let pickMode = null;
+  let currentRequest = null;
+  let timerId = null;
+  let pollId = null;
+
+  if (flow.step === 'searching') {
+    currentRequest = flow.requestId ? data.mine.find((r) => r.id === flow.requestId) : null;
+    if (!currentRequest) {
+      flow.step = 'home';
+      flow.requestId = null;
+      flow.searchStartedAt = null;
+      saveFlow(flow);
+    }
+  }
+
+  const step = flow.step;
+  root.innerHTML = `
+    <div class="city-map-screen pf-screen step-${step}" id="city-map-screen">
+      <div id="city-map" class="map-full"></div>
+      ${mapTopBar(ctx)}
+      <div class="map-notice-host" id="map-notice"></div>
+      <div class="pf-pickup-slot" id="pf-pickup-slot">${step === 'home' ? pickupCardHtml(flow) : ''}</div>
+      <button class="map-locate pf-locate" data-locate aria-label="${tr('Моё местоположение', 'Менің орным')}">${icon('map-pin')}</button>
+      <div class="pf-panel ${step === 'home' ? 'home' : step === 'searching' ? 'searching' : 'full'}" id="pf-panel"></div>
+    </div>`;
+
+  bindMapChrome(root, ctx);
+  const screen = root.querySelector('#city-map-screen');
+  const panel = root.querySelector('#pf-panel');
+  const pickupSlot = root.querySelector('#pf-pickup-slot');
 
   const map = mountCityMap(root, data.map || {}, {
     onRequest(r) {
@@ -320,242 +350,602 @@ function renderPassenger(root, ctx, data) {
     },
   });
 
-  function locate() {
+  let previewLayer = null;
+  if (map && window.L) previewLayer = window.L.layerGroup().addTo(map);
+
+  function updatePreview() {
+    if (!previewLayer || !window.L) return;
+    const L = window.L;
+    previewLayer.clearLayers();
+    if (flow.step === 'searching') return;
+    if (flow.fromPoint) {
+      L.marker([flow.fromPoint.lat, flow.fromPoint.lng], {
+        icon: L.divIcon({ className: '', html: '<div class="kt-point pickup">A</div>', iconSize: [28, 28], iconAnchor: [14, 14] }),
+        keyboard: false,
+      }).addTo(previewLayer);
+    }
+    if (flow.toPoint) {
+      L.marker([flow.toPoint.lat, flow.toPoint.lng], {
+        icon: L.divIcon({ className: '', html: '<div class="kt-point drop">B</div>', iconSize: [28, 28], iconAnchor: [14, 14] }),
+        keyboard: false,
+      }).addTo(previewLayer);
+    }
+    if (flow.fromPoint && flow.toPoint) {
+      L.polyline([[flow.fromPoint.lat, flow.fromPoint.lng], [flow.toPoint.lat, flow.toPoint.lng]], {
+        color: '#ffd60a', weight: 5, opacity: 0.9, lineCap: 'round',
+      }).addTo(previewLayer);
+      map.fitBounds([[flow.fromPoint.lat, flow.fromPoint.lng], [flow.toPoint.lat, flow.toPoint.lng]], { padding: [70, 70], maxZoom: 14 });
+    }
+  }
+
+  function locate(feedback = false) {
     if (!navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition((pos) => {
-      geo.lat = pos.coords.latitude; geo.lng = pos.coords.longitude;
-      const input = root.querySelector('#req-from');
-      if (input && (!input.value || input.value === 'Моё местоположение' || input.value === 'Менің орным')) input.value = geo.label;
-      showMapNotice(tr('Точка подачи обновлена по геолокации', 'Келу нүктесі геолокация бойынша жаңартылды'), 'success', 3500);
+      const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      flow.fromPoint = p;
+      if (!flow.from || flow.from === tr('Моё местоположение', 'Менің орным')) {
+        flow.from = tr('Текущее местоположение', 'Ағымдағы орны');
+      }
+      saveFlow(flow);
+      if (flow.step === 'home') pickupSlot.innerHTML = pickupCardHtml(flow);
+      updatePreview();
+      if (map) map.setView([p.lat, p.lng], 15);
+      if (feedback) {
+        showMapNotice(tr('Точка подачи обновлена по геолокации', 'Келу нүктесі геолокация бойынша жаңартылды'), 'success', 3500);
+      }
     }, () => {}, { enableHighAccuracy: true, timeout: 6000 });
   }
-  locate();
 
-  bind(root, '[data-pick]', 'click', (e) => {
-    pickMode = e.currentTarget.dataset.pick;
-    setSheet(false);
-    screen.classList.add('picking');
-    showMapNotice(tr('Нажмите на карту, чтобы выбрать точку', 'Нүктені таңдау үшін картаға басыңыз'), 'info', 9000);
+  bind(root, '[data-locate]', 'click', () => {
+    locate(true);
+    showMapNotice(tr('Определяем ваше местоположение…', 'Орныңызды анықтаймыз…'), 'info', 2400);
   });
+
   if (map) {
     map.on('click', (e) => {
       if (!pickMode) return;
-      const { lat, lng } = e.latlng;
-      const label = tr('Точка на карте', 'Картадағы нүкте');
-      const input = root.querySelector(pickMode === 'from' ? '#req-from' : '#req-to');
-      if (input) input.value = `${label} · ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-      if (pickMode === 'from') { geo.lat = lat; geo.lng = lng; }
-      else dropPoint = { lat, lng };
-      if (window.L) window.L.circleMarker([lat, lng], { radius: 9, color: '#ffd60a', fillColor: '#ffd60a', fillOpacity: 1, weight: 3 }).addTo(map);
+      const point = { lat: e.latlng.lat, lng: e.latlng.lng };
+      const label = `${tr('Точка на карте', 'Картадағы нүкте')} · ${pfCoords(point)}`;
+      if (pickMode === 'from') {
+        flow.fromPoint = point;
+        flow.from = label;
+      } else {
+        flow.toPoint = point;
+        flow.to = label;
+      }
       pickMode = null;
       screen.classList.remove('picking');
-      setSheet(true);
+      flow.step = 'route';
+      saveFlow(flow);
+      setStep('route');
       showMapNotice(tr('Точка выбрана на карте', 'Нүкте картада таңдалды'), 'success', 2600);
     });
   }
 
-  bind(root, '[data-chat]', 'click', (e) => { location.hash = `#/chats/${e.currentTarget.dataset.chat}`; });
-  bind(root, '[data-call]', 'click', () => startCall(ctx, active?.peer, active ? { type: 'city', id: active.id } : null));
-  bind(root, '[data-sos]', 'click', () => openSos(ctx, active ? `${active.from} → ${active.to}` : '', active ? { type: 'city', id: active.id } : null));
-  bind(root, '[data-start]', 'click', () => tripAction(ctx, `/city/requests/${active.id}/start`, tr('Поездка началась', 'Сапар басталды')));
-  bind(root, '[data-complete]', 'click', () => completeCity(ctx, active));
-  bind(root, '[data-cancel]', 'click', () => cancelCity(ctx, active));
-  bind(root, '[data-bids]', 'click', (e) => bidsModal(ctx, e.currentTarget.dataset.bids));
-  bind(root, '[data-review]', 'click', (e) => {
-    const { reviewTo, reviewName, reviewTrip } = e.currentTarget.dataset;
-    openReview(ctx, { toId: reviewTo, name: reviewName, tripRef: { type: 'city', id: reviewTrip } });
-  });
+  function clearAsync() {
+    if (timerId) clearInterval(timerId);
+    if (pollId) clearInterval(pollId);
+    timerId = null;
+    pollId = null;
+  }
 
-  root.querySelector('#req-submit').addEventListener('click', async () => {
-    const btn = root.querySelector('#req-submit');
-    const from = root.querySelector('#req-from').value.trim();
-    const to = root.querySelector('#req-to').value.trim();
-    const price = Number(priceInput.value);
-    if (!from || !to) return showMapNotice(tr('Укажите откуда и куда', 'Қайдан және қайда екенін жазыңыз'), 'warning');
-    if (!price || price < 100) return showMapNotice(tr('Укажите цену поездки', 'Сапар бағасын жазыңыз'), 'warning');
-    btn.disabled = true;
+  function setStep(next) {
+    clearAsync();
+    flow.step = next;
+    saveFlow(flow);
+    screen.classList.remove('step-home', 'step-route', 'step-checkout', 'step-searching');
+    screen.classList.add(`step-${next}`);
+    panel.className = `pf-panel ${next === 'home' ? 'home' : next === 'searching' ? 'searching' : 'full'}`;
+    pickupSlot.innerHTML = next === 'home' ? pickupCardHtml(flow) : '';
+    renderPanel();
+    updatePreview();
+  }
+
+  function renderPanel() {
+    clearAsync();
+    if (flow.step === 'home') {
+      panel.innerHTML = homePanelHtml(flow);
+      bindHome();
+    } else if (flow.step === 'route') {
+      panel.innerHTML = routePanelHtml(flow);
+      bindRoute();
+    } else if (flow.step === 'checkout') {
+      panel.innerHTML = checkoutPanelHtml(flow);
+      bindCheckout();
+    } else if (flow.step === 'searching') {
+      panel.innerHTML = searchingPanelHtml(flow, currentRequest);
+      bindSearching();
+      startSearchTimer();
+      startPolling();
+    }
+    applyI18n(panel);
+  }
+
+function tariffCardsHtml(flow) {
+  return PF_TARIFFS.map((t) => `<button type="button" class="pf-tariff ${flow.tariff === t.id ? 'active' : ''}" data-tariff="${t.id}">
+    <span class="pf-tariff-ic">${icon(t.icon, 'sm')}</span>
+    <b>${tr(t.name, t.kk)}</b>
+    <span class="pf-tariff-meta">${icon('users', 'sm')} ${t.seats}</span>
+  </button>`).join('');
+}
+
+function pfToggleHtml(id, checked, title, subtitle, compact = false) {
+  return `<label class="pf-toggle-row ${compact ? 'compact' : ''}">
+    <span class="pf-toggle-main"><b>${title}</b><span>${subtitle}</span></span>
+    <span class="pf-switch"><input type="checkbox" id="${id}" ${checked ? 'checked' : ''} /><i></i></span>
+  </label>`;
+}
+
+function homePanelHtml(flow) {
+  const recents = pfRecents();
+  return `<div class="pf-home">
+    <div class="pf-sheet-grip"><span></span></div>
+    <div class="pf-tariffs">${tariffCardsHtml(flow)}</div>
+    <button type="button" class="pf-dest" data-open-route>
+      <span class="pf-dest-ic">${icon('search', 'sm')}</span>
+      <span class="pf-dest-main"><b>${tr('Куда и за сколько?', 'Қайда және қаншаға?')}</b><span>${tr('Укажите адрес и цену поездки', 'Мекенжай мен сапар бағасын көрсетіңіз')}</span></span>
+      ${icon('chevron-right', 'sm')}
+    </button>
+    <div class="pf-recents">
+      <div class="pf-row-title"><b>${tr('Недавние адреса', 'Соңғы мекенжайлар')}</b></div>
+      ${recents.map((p, i) => `<button type="button" class="pf-place" data-recent="${i}">
+        <span class="pf-place-ic">${icon('clock', 'sm')}</span>
+        <span class="pf-place-main"><b>${esc(pfLabel(p))}</b><span>${esc(pfDetail(p))}</span></span>
+        ${icon('chevron-right', 'sm')}
+      </button>`).join('')}
+    </div>
+  </div>`;
+}
+
+function routePanelHtml(flow) {
+  const list = flow.routeTab === 'saved' ? PF_SAVED : PF_PLACES;
+  return `<div class="pf-head">
+    <button type="button" class="pf-back" data-back aria-label="${tr('Назад', 'Артқа')}">${icon('arrow-left')}</button>
+    <div><h3>${tr('Ваш маршрут', 'Сіздің маршрутыңыз')}</h3><p>${tr('Откуда и куда поедем', 'Қайдан және қайда барамыз')}</p></div>
+  </div>
+  <div class="pf-scroll">
+    <div class="pf-route-fields">
+      <div class="pf-route-rail"><i class="a"></i><span></span><i class="b"></i></div>
+      <div class="pf-route-inputs">
+        <div class="pf-route-field">
+          <input id="pf-from" class="input" value="${esc(flow.from)}" placeholder="${tr('Откуда', 'Қайдан')}" autocomplete="off" />
+          <button type="button" data-pick="from" title="${tr('Выбрать на карте', 'Картадан таңдау')}">${icon('map-pin', 'sm')}</button>
+        </div>
+        <div class="pf-route-field">
+          <input id="pf-to" class="input" value="${esc(flow.to)}" placeholder="${tr('Куда', 'Қайда')}" autocomplete="off" />
+          <button type="button" data-pick="to" title="${tr('Выбрать на карте', 'Картадан таңдау')}">${icon('map-pin', 'sm')}</button>
+        </div>
+      </div>
+    </div>
+    <div class="segmented wide pf-tabs" role="group">
+      <button type="button" class="${flow.routeTab === 'reco' ? 'active' : ''}" data-route-tab="reco">${tr('Рекомендуемые', 'Ұсынылатын')}</button>
+      <button type="button" class="${flow.routeTab === 'saved' ? 'active' : ''}" data-route-tab="saved">${tr('Сохранённые', 'Сақталған')}</button>
+    </div>
+    <div class="pf-suggestions">
+      ${list.map((p, i) => `<button type="button" class="pf-place" data-suggest="${i}">
+        <span class="pf-place-ic ${flow.routeTab === 'saved' ? 'saved' : ''}">${icon(flow.routeTab === 'saved' ? 'star' : 'map-pin', 'sm')}</span>
+        <span class="pf-place-main"><b>${esc(pfLabel(p))}</b><span>${esc(pfDetail(p))}</span></span>
+        ${icon('chevron-right', 'sm')}
+      </button>`).join('')}
+    </div>
+  </div>
+  <div class="pf-foot">
+    <button type="button" class="pf-primary" data-route-done ${flow.from && flow.to ? '' : 'disabled'}>${icon('arrow-right', 'sm')} ${tr('Готово', 'Дайын')}</button>
+  </div>`;
+}
+
+function checkoutPanelHtml(flow) {
+  const t = pfTariff(flow.tariff);
+  const suggested = pfEstimate(flow);
+  return `<div class="pf-head">
+    <button type="button" class="pf-back" data-back aria-label="${tr('Назад', 'Артқа')}">${icon('arrow-left')}</button>
+    <div><h3>${tr('Оформление поездки', 'Сапарды рәсімдеу')}</h3><p>${tr('Маршрут, тариф и цена', 'Маршрут, тариф және баға')}</p></div>
+  </div>
+  <div class="pf-scroll">
+    <div class="pf-route-card">
+      <div class="pf-route-points">
+        <div class="pf-rp"><i class="a">A</i><div><b>${esc(flow.from)}</b><span>${tr('Подача', 'Келу')} · ${pfCoords(flow.fromPoint)}</span></div></div>
+        <div class="pf-rp"><i class="b">B</i><div><b>${esc(flow.to)}</b><span>${tr('Назначение', 'Межелі жер')} · ${pfCoords(flow.toPoint)}</span></div></div>
+      </div>
+      <div class="pf-route-meta">
+        <span class="pill">${icon('clock', 'sm')} ${tr('около', 'шамамен')} ${pfEta(flow)} ${tr('мин', 'мин')}</span>
+        <button type="button" class="pf-add-point" data-add-point>${icon('plus', 'sm')} ${tr('Доп. точка', 'Қосымша нүкте')}</button>
+      </div>
+      <div class="pf-extra ${flow.extraPoint !== null ? 'show' : ''}">
+        <input id="pf-extra" class="input" value="${esc(flow.extraPoint || '')}" placeholder="${tr('Адрес дополнительной точки', 'Қосымша нүктенің мекенжайы')}" autocomplete="off" />
+      </div>
+      <div class="pf-entrance">
+        <label for="pf-entrance">${tr('Подъезд', 'Кіреберіс')}</label>
+        <input id="pf-entrance" class="input" value="${esc(flow.entrance || '')}" placeholder="${tr('Номер подъезда, ориентир', 'Кіреберіс нөмірі, бағдар')}" autocomplete="off" />
+      </div>
+    </div>
+
+    <div class="pf-field">
+      <label for="pf-promo">${tr('Промокод или комментарий', 'Промокод немесе түсініктеме')}</label>
+      <input id="pf-promo" class="input" value="${esc(flow.promo || '')}" placeholder="${tr('Например: KOK2026 или «у ворот»', 'Мысалы: KOK2026 немесе «қақпа жанында»')}" autocomplete="off" />
+    </div>
+
+    <label class="check-row pf-luggage">
+      <input type="checkbox" id="pf-luggage" ${flow.luggage ? 'checked' : ''} />
+      <span class="checkbox">${icon('check', 'sm')}</span>
+      <div><b>${tr('Есть багаж', 'Жүк бар')}</b><small>${tr('Сумка или чемодан в багажнике', 'Сөмке немесе шабадан')}</small></div>
+    </label>
+
+    <div class="pf-row-title"><b>${tr('Тариф', 'Тариф')}</b><span>${tr(t.note, t.noteKk)}</span></div>
+    <div class="pf-tariffs">${tariffCardsHtml(flow)}</div>
+
+    <div class="pf-price-card">
+      <div class="pf-row-title"><b>${tr('Ваша цена', 'Сіздің бағаңыз')}</b><span>${tr('средняя по маршруту', 'маршрут бойынша орташа')} ${money(suggested)}</span></div>
+      <div class="pf-price-stepper">
+        <button type="button" data-price-step="-50" aria-label="${tr('Уменьшить цену', 'Бағаны азайту')}">−</button>
+        <div class="pf-price-val"><input id="pf-price" inputmode="numeric" value="${Number(flow.price) || 0}" /><span>₸</span></div>
+        <button type="button" data-price-step="50" aria-label="${tr('Увеличить цену', 'Бағаны көбейту')}">+</button>
+      </div>
+    </div>
+
+    ${pfToggleHtml('pf-auto', flow.autoAccept,
+      tr('Автопринятие предложения', 'Ұсынысты автоматты қабылдау'),
+      tr('Первый водитель, согласный с ценой, будет назначен автоматически', 'Бағаңызбен келісетін бірінші жүргізуші автоматты түрде тағайындалады'))}
+
+    <div class="pf-pay segmented wide" role="group">
+      <button type="button" class="${flow.payment === 'cash' ? 'active' : ''}" data-pay="cash">${icon('wallet', 'sm')} ${tr('Наличные', 'Қолма-қол')}</button>
+      <button type="button" class="${flow.payment === 'transfer' ? 'active' : ''}" data-pay="transfer">${icon('credit-card', 'sm')} ${tr('Перевод на Kaspi', 'Kaspi-ге аударым')}</button>
+    </div>
+
+  </div>
+  <div class="pf-foot">
+    <button type="button" class="pf-primary pf-find" data-find>${icon('search', 'sm')} ${tr('Найти водителя', 'Жүргізуші табу')}</button>
+    <div class="pf-fine">${icon('shield', 'sm')} ${tr('Оплата водителю напрямую. Приложение деньги не принимает.', 'Төлем жүргізушіге тікелей. Қосымша ақша қабылдамайды.')}</div>
+  </div>`;
+}
+
+function pfBidsHtml(request) {
+  const bids = [...(request?.bids || [])].sort((a, b) => a.price - b.price);
+  if (!bids.length) {
+    return `<div class="pf-wait">${icon('users', 'sm')}<span>${tr('Водители рядом получают заказ. Обычно первое предложение приходит за 1–2 минуты.', 'Жақын жүргізушілер тапсырысты алады. Әдетте бірінші ұсыныс 1–2 минутта келеді.')}</span></div>`;
+  }
+  return `<div class="pf-bids" id="pf-bids">${bids.map((b, i) => `<div class="pf-bid ${i === 0 ? 'best' : ''}">
+    ${avatar(b.driver, 'sm')}
+    <div class="pf-bid-main">
+      <b>${esc(b.driver?.name || tr('Водитель', 'Жүргізуші'))}</b>
+      <span>${esc(b.driver?.car?.model || '')} ${esc(b.driver?.car?.plate || '')} · ${b.etaMin} ${tr('мин', 'мин')}</span>
+    </div>
+    <div class="pf-bid-price"><b>${money(b.price)}</b></div>
+    <button type="button" class="btn btn-sm btn-primary" data-accept-bid="${b.id}">${tr('Выбрать', 'Таңдау')}</button>
+  </div>`).join('')}</div>`;
+}
+
+function searchingPanelHtml(flow, request) {
+  const count = request?.bids?.length || 0;
+  const sub = count
+    ? tr(`${count} ${count === 1 ? 'предложение' : 'предложений'} от водителей`, `Жүргізушілерден ${count} ұсыныс`)
+    : tr('Водители рядом получают заказ', 'Жақын жүргізушілер тапсырысты алады');
+  return `<div class="pf-search">
+    <div class="pf-sheet-grip"><span></span></div>
+    <div class="pf-search-head">
+      <span class="pf-pulse"></span>
+      <div class="pf-search-title"><b>${tr('Ищем водителей…', 'Жүргізушілерді іздеп жатырмыз…')}</b><span id="pf-search-sub">${sub}</span></div>
+      <span class="pf-timer" id="pf-timer">${pfTimerText(flow.searchStartedAt)}</span>
+    </div>
+    <div class="pf-search-price">
+      <button type="button" data-price-step="-50">− 50</button>
+      <div class="pf-search-sum"><b id="pf-search-price">${money(flow.price)}</b><span>${pfPayLabel(flow.payment)}</span></div>
+      <button type="button" data-price-step="50">+ 50</button>
+    </div>
+    <button type="button" class="pf-raise" data-raise>${icon('trending', 'sm')} ${tr('Поднять цену', 'Бағаны көтеру')}</button>
+    ${pfToggleHtml('pf-search-auto', flow.autoAccept,
+      tr('Автопринятие', 'Автоматты қабылдау'),
+      tr('Назначить первого водителя с подходящей ценой', 'Сәйкес бағасы бар бірінші жүргізушіні тағайындау'), true)}
+    <div class="pf-search-route">
+      <div class="pf-rp"><i class="a">A</i><div><b>${esc(flow.from)}</b><span>${pfCoords(flow.fromPoint)}</span></div></div>
+      <div class="pf-rp"><i class="b">B</i><div><b>${esc(flow.to)}</b><span>${pfCoords(flow.toPoint)}</span></div></div>
+    </div>
+    <div id="pf-bids-slot">${pfBidsHtml(request)}</div>
+    <button type="button" class="pf-cancel" data-cancel-search>${tr('Отменить заказ', 'Тапсырыстан бас тарту')}</button>
+  </div>`;
+}
+
+  function bindHome() {
+    bind(panel, '[data-open-route]', 'click', () => { flow.activeField = 'to'; setStep('route'); });
+    bind(panel, '[data-tariff]', 'click', (e) => {
+      flow.tariff = e.currentTarget.dataset.tariff;
+      flow.price = pfEstimate(flow);
+      saveFlow(flow);
+      renderPanel();
+    });
+    const recents = pfRecents();
+    bind(panel, '[data-recent]', 'click', (e) => {
+      const place = recents[Number(e.currentTarget.dataset.recent)];
+      if (!place) return;
+      flow.to = pfLabel(place);
+      flow.toPoint = { ...place.point };
+      flow.price = pfEstimate(flow);
+      flow.activeField = 'to';
+      saveFlow(flow);
+      setStep('checkout');
+    });
+  }
+
+  function bindRoute() {
+    const fromInput = panel.querySelector('#pf-from');
+    const toInput = panel.querySelector('#pf-to');
+    const done = panel.querySelector('[data-route-done]');
+    const list = flow.routeTab === 'saved' ? PF_SAVED : PF_PLACES;
+    const sync = () => {
+      flow.from = fromInput.value.trim();
+      flow.to = toInput.value.trim();
+      if (done) done.disabled = !(flow.from && flow.to);
+      saveFlow(flow);
+    };
+    fromInput.addEventListener('focus', () => { flow.activeField = 'from'; });
+    toInput.addEventListener('focus', () => { flow.activeField = 'to'; });
+    fromInput.addEventListener('input', sync);
+    toInput.addEventListener('input', sync);
+    bind(panel, '[data-pick]', 'click', (e) => {
+      pickMode = e.currentTarget.dataset.pick;
+      flow.activeField = pickMode;
+      saveFlow(flow);
+      screen.classList.add('picking');
+      showMapNotice(tr('Нажмите на карту, чтобы выбрать точку', 'Нүктені таңдау үшін картаға басыңыз'), 'info', 9000);
+    });
+    bind(panel, '[data-route-tab]', 'click', (e) => {
+      flow.routeTab = e.currentTarget.dataset.routeTab;
+      saveFlow(flow);
+      renderPanel();
+    });
+    bind(panel, '[data-suggest]', 'click', (e) => {
+      const place = list[Number(e.currentTarget.dataset.suggest)];
+      if (!place) return;
+      if (flow.activeField === 'from') {
+        flow.from = pfLabel(place);
+        flow.fromPoint = { ...place.point };
+      } else {
+        flow.to = pfLabel(place);
+        flow.toPoint = { ...place.point };
+      }
+      if (flow.from && flow.to) flow.price = pfEstimate(flow);
+      saveFlow(flow);
+      renderPanel();
+      updatePreview();
+    });
+    bind(panel, '[data-back]', 'click', () => setStep('home'));
+    if (done) done.addEventListener('click', () => {
+      if (!flow.from || !flow.to) return;
+      if (!flow.price || flow.price < 100) flow.price = pfEstimate(flow);
+      saveFlow(flow);
+      setStep('checkout');
+    });
+  }
+
+  function bindCheckout() {
+    bind(panel, '[data-back]', 'click', () => setStep('route'));
+    const priceInput = panel.querySelector('#pf-price');
+    priceInput.addEventListener('input', () => {
+      const n = Number(String(priceInput.value).replace(/[^\d]/g, ''));
+      flow.price = Math.max(0, Math.min(20000, n));
+      saveFlow(flow);
+    });
+    bind(panel, '[data-price-step]', 'click', (e) => {
+      const delta = Number(e.currentTarget.dataset.priceStep);
+      const next = Math.max(100, Math.min(20000, Math.round((Number(priceInput.value || flow.price) + delta) / 50) * 50));
+      flow.price = next;
+      priceInput.value = next;
+      saveFlow(flow);
+    });
+    bind(panel, '[data-tariff]', 'click', (e) => {
+      flow.tariff = e.currentTarget.dataset.tariff;
+      flow.price = pfEstimate(flow);
+      saveFlow(flow);
+      renderPanel();
+    });
+    const auto = panel.querySelector('#pf-auto');
+    if (auto) auto.addEventListener('change', () => { flow.autoAccept = auto.checked; saveFlow(flow); });
+    bind(panel, '[data-pay]', 'click', (e) => {
+      flow.payment = e.currentTarget.dataset.pay;
+      saveFlow(flow);
+      panel.querySelectorAll('[data-pay]').forEach((b) => b.classList.toggle('active', b.dataset.pay === flow.payment));
+    });
+    const lug = panel.querySelector('#pf-luggage');
+    if (lug) lug.addEventListener('change', () => { flow.luggage = lug.checked; saveFlow(flow); });
+    const promo = panel.querySelector('#pf-promo');
+    if (promo) promo.addEventListener('input', () => { flow.promo = promo.value; saveFlow(flow); });
+    const entrance = panel.querySelector('#pf-entrance');
+    if (entrance) entrance.addEventListener('input', () => { flow.entrance = entrance.value; saveFlow(flow); });
+    const extra = panel.querySelector('#pf-extra');
+    if (extra) extra.addEventListener('input', () => { flow.extraPoint = extra.value; saveFlow(flow); });
+    bind(panel, '[data-add-point]', 'click', () => {
+      flow.extraPoint = flow.extraPoint === null ? '' : null;
+      saveFlow(flow);
+      renderPanel();
+    });
+    bind(panel, '[data-find]', 'click', submitRequest);
+  }
+
+  function bindSearching() {
+    bind(panel, '[data-price-step]', 'click', (e) => {
+      const delta = Number(e.currentTarget.dataset.priceStep);
+      adjustPrice(Number(flow.price) + delta);
+    });
+    bind(panel, '[data-raise]', 'click', () => adjustPrice(Number(flow.price) + 100));
+    const auto = panel.querySelector('#pf-search-auto');
+    if (auto) auto.addEventListener('change', async () => {
+      flow.autoAccept = auto.checked;
+      saveFlow(flow);
+      try {
+        await api(`/city/requests/${flow.requestId}/price`, { method: 'POST', body: { price: Number(flow.price), autoAccept: flow.autoAccept } });
+      } catch (e) { showMapNotice(e.message, 'warning'); }
+    });
+    bind(panel, '[data-cancel-search]', 'click', cancelSearch);
+    bind(panel, '[data-accept-bid]', 'click', (e) => acceptBid(e.currentTarget.dataset.acceptBid));
+  }
+
+  async function adjustPrice(value) {
+    const next = Math.max(100, Math.min(20000, Math.round(Number(value) / 50) * 50));
+    flow.price = next;
+    saveFlow(flow);
+    const el = panel.querySelector('#pf-search-price');
+    if (el) el.textContent = money(next);
+    try {
+      await api(`/city/requests/${flow.requestId}/price`, { method: 'POST', body: { price: next, autoAccept: !!flow.autoAccept } });
+    } catch (e) { showMapNotice(e.message, 'warning'); }
+  }
+
+  function startSearchTimer() {
+    if (timerId) clearInterval(timerId);
+    const tick = () => {
+      const el = panel.querySelector('#pf-timer');
+      if (el) el.textContent = pfTimerText(flow.searchStartedAt);
+    };
+    tick();
+    timerId = setInterval(tick, 1000);
+  }
+
+  function startPolling() {
+    if (pollId) clearInterval(pollId);
+    pollId = setInterval(async () => {
+      if (document.hidden) return;
+      if (!document.getElementById('pf-panel')) { clearInterval(pollId); return; }
+      try {
+        const fresh = await api('/city/requests');
+        const req = flow.requestId ? fresh.mine.find((r) => r.id === flow.requestId) : null;
+        if (!req) { clearAsync(); resetFlow(); await ctx.refresh(); ctx.reload(); return; }
+        if (req.status !== 'open') { clearAsync(); await ctx.refresh(); ctx.reload(); return; }
+        currentRequest = req;
+        const slot = panel.querySelector('#pf-bids-slot');
+        const currentIds = Array.from(panel.querySelectorAll('[data-accept-bid]')).map((b) => b.dataset.acceptBid).sort().join(',');
+        const nextIds = (req.bids || []).map((b) => b.id).sort().join(',');
+        if (slot && currentIds !== nextIds) {
+          slot.innerHTML = pfBidsHtml(req);
+          bind(panel, '[data-accept-bid]', 'click', (e) => acceptBid(e.currentTarget.dataset.acceptBid));
+          const sub = panel.querySelector('#pf-search-sub');
+          if (sub) {
+            sub.textContent = req.bids.length
+              ? tr(`${req.bids.length} ${req.bids.length === 1 ? 'предложение' : 'предложений'} от водителей`, `Жүргізушілерден ${req.bids.length} ұсыныс`)
+              : tr('Водители рядом получают заказ', 'Жақын жүргізушілер тапсырысты алады');
+          }
+          applyI18n(panel);
+        }
+      } catch { /* polling should not break the page */ }
+    }, 5000);
+  }
+
+  async function acceptBid(bidId) {
+    try {
+      clearAsync();
+      await api(`/city/requests/${flow.requestId}/accept`, { method: 'POST', body: { bidId } });
+      flow.step = 'home';
+      flow.requestId = null;
+      flow.searchStartedAt = null;
+      saveFlow(flow);
+      toast(tr('Водитель назначен. Оплата напрямую.', 'Жүргізуші тағайындалды. Тікелей төлем.'), 'success');
+      await ctx.refresh();
+      ctx.reload();
+    } catch (e) { showMapNotice(e.message, 'warning'); }
+  }
+
+  async function cancelSearch() {
+    const ok = await confirmModal({
+      title: tr('Отменить заказ?', 'Тапсырыстан бас тарту керек пе?'),
+      text: tr('Поиск водителя остановится. Вы сможете создать новую заявку.', 'Жүргізуші іздеу тоқтайды. Жаңа сұраныс жасай аласыз.'),
+      confirmText: tr('Отменить заказ', 'Тапсырыстан бас тарту'), danger: true, iconName: 'x',
+    });
+    if (!ok) return;
+    try {
+      clearAsync();
+      await api(`/city/requests/${flow.requestId}/cancel`, { method: 'POST' });
+      resetFlow();
+      await ctx.refresh();
+      ctx.reload();
+    } catch (e) { showMapNotice(e.message, 'warning'); }
+  }
+
+  async function submitRequest() {
+    const btn = panel.querySelector('[data-find]');
+    if (btn) btn.disabled = true;
+    if (!flow.from || !flow.to) {
+      if (btn) btn.disabled = false;
+      return showMapNotice(tr('Укажите откуда и куда', 'Қайдан және қайда екенін жазыңыз'), 'warning');
+    }
+    if (!flow.price || flow.price < 100) {
+      if (btn) btn.disabled = false;
+      return showMapNotice(tr('Укажите цену поездки', 'Сапар бағасын жазыңыз'), 'warning');
+    }
+    const commentParts = [];
+    if (flow.promo) commentParts.push(flow.promo);
+    if (flow.comment) commentParts.push(flow.comment);
+    if (flow.entrance) commentParts.push(`${tr('Подъезд', 'Кіреберіс')}: ${flow.entrance}`);
+    if (flow.extraPoint) commentParts.push(`${tr('Доп. точка', 'Қосымша нүкте')}: ${flow.extraPoint}`);
     try {
       const res = await api('/city/requests', {
         method: 'POST',
         body: {
-          from, to,
-          comment: root.querySelector('#req-comment').value,
-          offeredPrice: price,
-          passengers: Number(passInput.value) || 1,
-          luggage: root.querySelector('#req-luggage').checked ? 1 : 0,
-          pickup: { lat: geo.lat, lng: geo.lng },
-          pickupLabel: geo.label,
-          drop: dropPoint,
-          dropLabel: dropPoint ? tr('Точка на карте', 'Картадағы нүкте') : '',
-          paymentMethod: root.querySelector('#req-pay .active')?.dataset.pay || 'cash',
+          from: flow.from,
+          to: flow.to,
+          comment: commentParts.join(' · '),
+          offeredPrice: Number(flow.price),
+          passengers: 1,
+          luggage: flow.luggage ? 1 : 0,
+          pickup: flow.fromPoint,
+          pickupLabel: flow.from,
+          drop: flow.toPoint,
+          dropLabel: flow.to,
+          paymentMethod: flow.payment,
+          tariff: flow.tariff,
+          autoAccept: !!flow.autoAccept,
+          promo: flow.promo,
+          entrance: flow.entrance,
+          extraPoint: flow.extraPoint,
         },
       });
+      if (flow.toPoint) {
+        pfRemember({ label: flow.to, kk: flow.to, detail: tr('Недавний адрес', 'Соңғы мекенжай'), detailKk: 'Соңғы мекенжай', point: flow.toPoint });
+      }
+      flow.requestId = res.request.id;
+      flow.searchStartedAt = Date.now();
+      flow.step = 'searching';
+      saveFlow(flow);
       sessionStorage.setItem('koktaxi_notice', JSON.stringify({
         text: tr(`Заявка опубликована. ${res.broadcastTo} машин рядом получили её.`, `Сұраныс жарияланды. Жақын ${res.broadcastTo} көлік оны алды.`),
         type: 'success',
       }));
-      sessionStorage.setItem('koktaxi_sheet', 'open');
       await ctx.refresh();
       ctx.reload();
     } catch (e) {
       showMapNotice(e.message, 'warning');
-      btn.disabled = false;
+      if (btn) btn.disabled = false;
     }
-  });
-
-  const pending = sessionStorage.getItem('koktaxi_notice');
-  if (pending) {
-    try {
-      const n = JSON.parse(pending);
-      setTimeout(() => showMapNotice(n.text, n.type, 5200), 650);
-    } catch { /* ignore */ }
-    sessionStorage.removeItem('koktaxi_notice');
-  } else if (drivers) {
-    setTimeout(() => showMapNotice(tr(`${drivers} машины рядом. Водители увидят вашу заявку.`, `Жақын жерде ${drivers} көлік. Жүргізушілер сұранысты көреді.`), 'info', 4800), 900);
   }
-  applyI18n(root);
-}
 
-
-function passengerRequestRow(ctx, r) {
-  const open = r.status === 'open';
-  const min = r.bids.length ? Math.min(...r.bids.map((b) => b.price)) : null;
-  return `<div class="list-item">
-    <div class="q-ic" style="width:38px;height:38px;border-radius:11px;background:rgba(255,255,255,.05);display:grid;place-items:center;color:var(--yellow)">${icon(open ? 'clock' : 'car', 'sm')}</div>
-    <div class="li-main">
-      <b>${esc(r.from)} → ${esc(r.to)}</b>
-      <span>${timeAgo(r.createdAt)} · ${r.passengers || 1} пасс. · ${luggageLabel(r.luggage)} · ${r.bids.length} ${r.bids.length === 1 ? 'предложение' : 'предложений'}${min ? ` · от ${money(min)}` : ''}</span>
-    </div>
-    <div class="row" style="gap:10px">
-      ${badge(r.status)}
-      <div class="li-right"><b>${money(r.offeredPrice)}</b><span class="tiny muted">ваша цена</span></div>
-      ${open ? `<button class="btn btn-sm btn-primary" data-bids="${r.id}">Предложения ${r.bids.length ? `(${r.bids.length})` : ''}</button>` : ''}
-    </div>
-  </div>`;
-}
-
-function passengerHistoryRow(ctx, r) {
-  return `<div class="list-item">
-    <div class="li-main"><b>${esc(r.from)} → ${esc(r.to)}</b><span>${new Date(r.createdAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })} · ${badge(r.status)}</span></div>
-    <div class="li-right"><b>${money(r.agreedPrice ?? r.offeredPrice)}</b></div>
-    ${r.status === 'completed' && r.driver ? `<button class="btn btn-sm btn-soft" data-review data-review-to="${r.driver.id}" data-review-name="${esc(r.driver.name)}" data-review-trip="${r.id}">${icon('star', 'sm')} Оценить</button>` : ''}
-  </div>`;
-}
-
-function newRequestModal(ctx) {
-  const prices = [300, 450, 600, 800];
-  modal({
-    title: 'Новая городская заявка', subtitle: 'Водители поблизости увидят её и предложат свою цену',
-    iconName: 'city', size: 'wide',
-    body: `
-      <div class="field-row">
-        <div class="field"><label>Откуда</label><div class="input-group">${icon('map-pin')}<input class="input" id="req-from" placeholder="ул. Баумана, 12" /></div></div>
-        <div class="field"><label>Куда</label><div class="input-group">${icon('map-pin')}<input class="input" id="req-to" placeholder="Кок-Тобе" /></div></div>
-      </div>
-      <div class="field-row">
-        <div class="field"><label>Пассажиров</label><input class="input" id="req-passengers" type="number" min="1" max="4" value="1" /></div>
-        <div class="field"><label>Мест багажа</label><input class="input" id="req-luggage" type="number" min="0" max="6" value="0" /></div>
-      </div>
-      <div class="field">
-        <label>Район подачи</label>
-        <select class="input" id="req-area">
-          <option value="55.7906,49.1221" data-label="Баумана">Центр · Баумана</option>
-          <option value="55.7985,49.1055" data-label="Кремль">Кремль</option>
-          <option value="55.6060,49.2780" data-label="Аэропорт">Аэропорт Алматы</option>
-          <option value="55.8500,49.1800" data-label="Горки">Горки</option>
-        </select>
-        <div class="hint">Геопоиск: заказ увидят только водители в радиусе ${ctx.settings.cityRadiusKm || 5} км от точки подачи.</div>
-      </div>
-      <div class="field">
-        <label>Комментарий для водителя</label>
-        <textarea class="input" id="req-comment" placeholder="Подъезд, ориентир, багаж, детское кресло…"></textarea>
-      </div>
-      <div class="field">
-        <label>Оплата водителю</label>
-        <div class="segmented wide" id="req-pay">
-          <button type="button" class="active" data-pay="cash">${icon('wallet', 'sm')} Наличные</button>
-          <button type="button" data-pay="transfer">${icon('credit-card', 'sm')} Перевод</button>
-        </div>
-        <div class="hint">Приложение не принимает деньги. Вы платите водителю напрямую после поездки.</div>
-      </div>
-      <div class="field">
-        <label>Ваша цена</label>
-        <div class="row wrap" style="gap:7px;margin-bottom:9px">
-          ${prices.map((p, i) => `<button type="button" class="btn btn-sm ${i === 1 ? 'btn-primary' : 'btn-soft'}" data-price="${p}">${p} ₸</button>`).join('')}
-        </div>
-        <input class="input" id="req-price" type="number" min="100" step="10" value="450" />
-        <div class="hint">Водитель платит комиссию ${ctx.settings.commissionCity}% из своего баланса. Для вас поездка оплачивается напрямую.</div>
-      </div>
-      <div class="notice yellow">${icon('wallet', 'sm')}<div>Наличные или перевод — водителю после поездки. Никаких списаний с карты в приложении.</div></div>
-      <div class="modal-foot" style="padding:20px 0 0">
-        <button class="btn btn-ghost" data-modal-close>Отмена</button>
-        <button class="btn btn-primary" id="req-submit">${icon('arrow-right', 'sm')} Опубликовать заявку</button>
-      </div>`,
-    onMount(el, close) {
-      const priceInput = el.querySelector('#req-price');
-      const payInput = el.querySelector('#req-pay');
-      el.querySelectorAll('[data-price]').forEach((b) => b.addEventListener('click', () => {
-        priceInput.value = b.dataset.price;
-        el.querySelectorAll('[data-price]').forEach((x) => { x.classList.remove('btn-primary'); x.classList.add('btn-soft'); });
-        b.classList.remove('btn-soft'); b.classList.add('btn-primary');
-      }));
-      payInput.querySelectorAll('[data-pay]').forEach((b) => b.addEventListener('click', () => {
-        payInput.querySelectorAll('[data-pay]').forEach((x) => x.classList.remove('active'));
-        b.classList.add('active');
-      }));
-      el.querySelector('#req-submit').addEventListener('click', async () => {
-        const btn = el.querySelector('#req-submit');
-        btn.disabled = true;
-        try {
-          await api('/city/requests', {
-            method: 'POST',
-            body: {
-              from: el.querySelector('#req-from').value,
-              to: el.querySelector('#req-to').value,
-              comment: el.querySelector('#req-comment').value,
-              offeredPrice: Number(priceInput.value),
-              passengers: Number(el.querySelector('#req-passengers').value) || 1,
-              luggage: Number(el.querySelector('#req-luggage').value) || 0,
-              pickup: (() => {
-                const [lat, lng] = el.querySelector('#req-area').value.split(',').map(Number);
-                return { lat, lng };
-              })(),
-              pickupLabel: el.querySelector('#req-area').selectedOptions[0]?.dataset.label || '',
-              paymentMethod: payInput.querySelector('.active')?.dataset.pay || 'cash',
-            },
-          });
-          toast('Заявка опубликована. Ждём ставки водителей.', 'success');
-          close(); ctx.reload();
-        } catch (e) {
-          toast(e.message, 'error');
-          btn.disabled = false;
-        }
-      });
-    },
+  pickupSlot.addEventListener('click', (e) => {
+    if (e.target.closest('[data-edit-pickup]')) { flow.activeField = 'from'; setStep('route'); }
   });
+  renderPanel();
+  updatePreview();
+  if (flow.step === 'home') locate();
 }
 
 async function bidsModal(ctx, requestId) {
   let data;
   try { data = await api('/city/requests'); } catch (e) { return toast(e.message, 'error'); }
   const request = data.mine.find((r) => r.id === requestId);
-  if (!request) return toast('Заявка не найдена', 'error');
+  if (!request) return toast(tr('Заявка не найдена', 'Сұраныс табылмады'), 'error');
   const sorted = [...request.bids].sort((a, b) => a.price - b.price);
   const m = modal({
-    title: 'Предложения водителей', subtitle: `${request.from} → ${request.to} · ${request.passengers || 1} пасс. · ${luggageLabel(request.luggage)} · ваша цена ${money(request.offeredPrice)}`,
+    title: tr('Предложения водителей', 'Жүргізушілер ұсыныстары'),
+    subtitle: `${request.from} → ${request.to} · ${request.passengers || 1} ${tr('пасс.', 'жолаушы')} · ${luggageLabel(request.luggage)} · ${tr('ваша цена', 'сіздің бағаңыз')} ${money(request.offeredPrice)}`,
     size: 'wide', iconName: 'users',
     body: sorted.length ? `<div class="list">${sorted.map((b, i) => `
       <div class="bid-row ${i === 0 ? 'best' : ''}">
         ${avatar(b.driver, '')}
         <div class="grow">
-          <div class="row" style="gap:7px"><b>${esc(b.driver.name)}</b>${b.driver.verified ? `<span class="pill green" style="height:20px;padding:0 7px">${icon('badge-check', 'sm')} проверен</span>` : ''}</div>
+          <div class="row" style="gap:7px"><b>${esc(b.driver.name)}</b>${b.driver.verified ? `<span class="pill green" style="height:20px;padding:0 7px">${icon('badge-check', 'sm')} ${tr('проверен', 'тексерілген')}</span>` : ''}</div>
           <div class="row" style="gap:8px;margin-top:2px">${stars(b.driver.rating || 0)} <span class="muted tiny">${esc(b.driver.car?.model || '')} ${esc(b.driver.car?.plate || '')}</span></div>
-          <div class="muted tiny" style="margin-top:5px">${esc(b.comment || 'Без комментария')} · подача ${b.etaMin} мин</div>
+          <div class="muted tiny" style="margin-top:5px">${esc(b.comment || tr('Без комментария', 'Түсініктемесіз'))} · ${tr('подача', 'келу')} ${b.etaMin} ${tr('мин', 'мин')}</div>
         </div>
-        <div class="bid-price"><b>${money(b.price)}</b><span>${b.price <= request.offeredPrice ? 'в вашу цену' : 'выше на ' + money(b.price - request.offeredPrice)}</span></div>
-        <button class="btn btn-sm btn-primary" data-accept="${b.id}">Выбрать</button>
+        <div class="bid-price"><b>${money(b.price)}</b><span>${b.price <= request.offeredPrice ? tr('в вашу цену', 'сіздің бағаңызда') : `${tr('выше на', 'артық')} ${money(b.price - request.offeredPrice)}`}</span></div>
+        <button class="btn btn-sm btn-primary" data-accept="${b.id}">${tr('Выбрать', 'Таңдау')}</button>
       </div>`).join('')}</div>`
-      : empty('users', 'Ставок пока нет', 'Водители рядом получат уведомление. Обычно первое предложение приходит за 1–2 минуты.'),
+      : empty('users', tr('Ставок пока нет', 'Әзірге ставка жоқ'), tr('Водители рядом получат уведомление. Обычно первое предложение приходит за 1–2 минуты.', 'Жақын жүргізушілер хабарлама алады. Әдетте бірінші ұсыныс 1–2 минутта келеді.')),
     onMount(el, close) {
       el.querySelectorAll('[data-accept]').forEach((btn) => btn.addEventListener('click', async () => {
         btn.disabled = true;
@@ -596,7 +986,7 @@ async function completeCity(ctx, active) {
 async function cancelCity(ctx, active) {
   try {
     await api(`/city/requests/${active.id}/cancel`, { method: 'POST' });
-    toast('Поездка отменена. Оплата напрямую не потребовалась.', 'success');
+    toast(tr('Поездка отменена. Оплата напрямую не потребовалась.', 'Сапар тоқтатылды. Тікелей төлем қажет болмады.'), 'success');
     await ctx.refresh();
     ctx.reload();
   } catch (e) { toast(e.message, 'error'); }

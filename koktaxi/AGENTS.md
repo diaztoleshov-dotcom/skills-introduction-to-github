@@ -3,9 +3,10 @@
 ## Запуск и проверка
 - `npm install` — Express 5 и puppeteer-core.
 - `npm start` — сервер на `0.0.0.0:12000`, статика из `public/`, данные в `server/data.json`.
-- `npm test` — 69 end-to-end проверок API (`scripts/smoke.mjs`). Тест сбрасывает демо-данные.
+- `npm test` — 76 end-to-end проверок API (`scripts/smoke.mjs`). Тест сбрасывает демо-данные.
 - Google-вход: `server/google.js` + Firebase Web SDK в `public/js/views/auth.js`; конфиг через `FIREBASE_*`, проверка ID-токена через Identity Toolkit.
-- `node scripts/capture.mjs` — пересобрать 16 скриншотов и галерею `public/screenshots/index.html`; нужен запущенный сервер и Chromium `/usr/bin/chromium`.
+- `node scripts/capture.mjs` — пересобрать 16 скриншотов и галерею `public/screenshots/index.html`.
+- `node scripts/capture-passenger.mjs` — 7 скриншотов пассажирского потока и `public/screenshots/passenger.html`; нужен запущенный сервер и Chromium `/usr/bin/chromium`.
 
 ## Архитектура
 - `server/index.js` — все API-роуты, сессии в `db.sessions`, бизнес-правила баланса и комиссии.
@@ -17,7 +18,8 @@
 
 ## Мобильный UI и языки
 - Основной экран — карта; навигация в боковом меню (`data-menu-toggle`, `.sidebar`, `.menu-backdrop`).
-- Нижняя панель города — `.sheet`/`.sheet-peek`; состояние в `sessionStorage.koktaxi_sheet`.
+- Пассажирский поток — `.pf-*`: шаги `home → route → checkout → searching` в `sessionStorage.koktaxi_passenger_flow`; недавние адреса в `koktaxi_recent_addresses`. Активная поездка по-прежнему открывается в `.map-sheet` с `cityActiveCard`.
+- Водительская нижняя панель — `.sheet`/`.sheet-peek`; состояние в `sessionStorage.koktaxi_sheet`.
 - Breakpoint 390 px: проверять `document.body.scrollWidth === 390`; у `.ic-card` и `.pill` обязательны `min-width: 0` / перенос, иначе межгород даёт горизонтальный скролл.
 - Чат на мобильном: `.chat-list-panel.hide-mobile` скрывается, `.chat-panel` занимает высоту экрана; шапка чата переносит кнопки на вторую строку.
 - Язык: `tr(ru, kk)` из `public/js/i18n.js` для динамических строк; `applyI18n()` — для статических. Валюта всегда `₸`.
@@ -44,6 +46,8 @@
 - Доступ водителя: `verified === true && balance > 0`. Пассажира: `balance > 0`.
 - Геопоиск: `pickup {lat,lng}` у заявки, `location {lat,lng}` у водителя, haversine в `pointDistance()`, радиус `settings.cityRadiusKm`.
 - Прямое принятие: `POST /api/city/requests/:id/take`; отказ: `/decline`; встречное предложение: `/bids`. Все проверяют `requireDriverAccess()`, `take` дополнительно баланс пассажира.
+- Пассажирский поток: `POST /api/city/requests` принимает `tariff`, `autoAccept`, `promo`, `entrance`, `extraPoint`; `POST /api/city/requests/:id/price` меняет цену и `autoAccept`, пока заявка `open`.
+- При `autoAccept: true` ставка водителя не выше `offeredPrice` принимается сразу в `/bids` (`acceptedVia: auto`, комиссия и чат создаются как при обычном принятии).
 - Межгород: `CITY_POINTS` + `fromPoint/toPoint/driverPoint` для карты. `intercityMinPricePerSeat` — нижняя граница для рейса и предложения пассажира.
 - Пассажир с ценой ниже водителя создаёт `trip.offers[]` со статусом `pending`; водитель принимает через `/offers/:offerId/accept` (списание) или отклоняет.
 - Комиссия межгорода списывается в `/complete` (подтверждение прибытия), `/depart` только меняет статус. `/complete` возвращает `returnSuggestion`.

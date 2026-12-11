@@ -678,12 +678,18 @@ app.post('/api/city/requests', auth, role('passenger'), (req, res) => {
   if (!Number.isFinite(price) || price < 100) return res.status(400).json({ error: 'Минимальная цена поездки — 100 ₸' });
   const passengers = clamp(Math.round(Number(req.body?.passengers) || 1), 1, 4);
   const luggage = clamp(Math.round(Number(req.body?.luggage) || 0), 0, 6);
+  const tariffs = ['econom', 'econom_plus', 'no_haggle', 'comfort', 'minivan'];
   const request = {
     id: uid('r'), passengerId: req.user.id, from: String(from).trim(), to: String(to).trim(),
     comment: String(comment || '').trim(), offeredPrice: price, status: 'open',
     passengers, luggage, pickup: toPoint(pickup), pickupLabel: String(pickupLabel || '').trim().slice(0, 60),
     drop: drop ? toPoint(drop) : null, dropLabel: String(dropLabel || '').trim().slice(0, 60),
     paymentMethod: paymentMethod === 'transfer' ? 'transfer' : 'cash',
+    tariff: tariffs.includes(req.body?.tariff) ? req.body.tariff : 'econom',
+    autoAccept: Boolean(req.body?.autoAccept),
+    promo: String(req.body?.promo || '').trim().slice(0, 40),
+    entrance: String(req.body?.entrance || '').trim().slice(0, 120),
+    extraPoint: String(req.body?.extraPoint || '').trim().slice(0, 120),
     driverId: null, acceptedBidId: null, declinedBy: [], createdAt: nowIso(),
   };
   db.cityRequests.unshift(request);
@@ -696,6 +702,19 @@ app.post('/api/city/requests', auth, role('passenger'), (req, res) => {
     `Новый заказ в ${formatKm(km)}: ${request.from} → ${request.to} · ${price.toLocaleString('ru-RU')} ₸`, '#/city'));
   save();
   res.json({ request: cityRequestView(request, req.user), broadcastTo: broadcastTo.length, radiusKm: radius });
+});
+
+app.post('/api/city/requests/:id/price', auth, role('passenger'), (req, res) => {
+  const request = db.cityRequests.find((r) => r.id === req.params.id);
+  if (!request) return res.status(404).json({ error: 'Заявка не найдена' });
+  if (request.passengerId !== req.user.id) return res.status(403).json({ error: 'Это не ваша заявка' });
+  if (request.status !== 'open') return res.status(409).json({ error: 'Заявка уже неактуальна' });
+  const price = round2(req.body?.price);
+  if (!Number.isFinite(price) || price < 100) return res.status(400).json({ error: 'Минимальная цена поездки — 100 ₸' });
+  request.offeredPrice = price;
+  if (typeof req.body?.autoAccept === 'boolean') request.autoAccept = req.body.autoAccept;
+  save();
+  res.json({ request: cityRequestView(request, req.user) });
 });
 
 app.post('/api/city/requests/:id/bids', auth, role('driver'), (req, res) => {
@@ -718,6 +737,22 @@ app.post('/api/city/requests/:id/bids', auth, role('driver'), (req, res) => {
     status: 'pending', createdAt: nowIso(),
   };
   db.bids.push(bid);
+  if (request.autoAccept && price <= request.offeredPrice) {
+    request.status = 'accepted';
+    request.agreedPrice = price;
+    request.driverId = req.user.id;
+    request.acceptedBidId = bid.id;
+    request.acceptedVia = 'auto';
+    request.acceptedAt = nowIso();
+    bid.status = 'accepted';
+    db.bids.filter((b) => b.requestId === request.id && b.id !== bid.id && b.status === 'pending')
+      .forEach((b) => { b.status = 'rejected'; });
+    ensureChat(request.passengerId, req.user.id, { type: 'city', id: request.id }, 'Городская поездка');
+    notify(request.passengerId, 'trip', `Автопринятие: ${req.user.name} согласился за ${price.toLocaleString('ru-RU')} ₸. Водитель уже в пути.`, '#/city');
+    notify(req.user.id, 'trip', `Вы автоматически приняли заказ: ${request.from} → ${request.to}.`, '#/city');
+    save();
+    return res.json({ bid: { ...bid, driver: publicUser(req.user, req.user) }, autoAccepted: true, request: cityRequestView(request, req.user) });
+  }
   notify(request.passengerId, 'bid', `${req.user.name} предложил ${price.toLocaleString('ru-RU')} ₸ за поездку`, '#/city');
   save();
   res.json({ bid: { ...bid, driver: publicUser(req.user, req.user) } });

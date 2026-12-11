@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KokTaxi · пассажирский поток</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0d11; --panel:#151a22; --line:rgba(255,255,255,.1); --text:#f3f5f8; --muted:#98a1b2; --yellow:#ffd60a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background: radial-gradient(900px 500px at 80% 0%, rgba(255,214,10,.12), transparent 60%), var(--bg); color:var(--text); font:15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding:34px 18px 60px; }
+  header { max-width:1120px; margin:0 auto 28px; }
+  h1 { font-size:clamp(28px,5vw,44px); line-height:1.05; letter-spacing:-1.4px; margin:0 0 10px; max-width:780px; }
+  header p { color:var(--muted); max-width:760px; margin:0; }
+  .grid { max-width:1120px; margin:0 auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:22px; align-items:start; }
+  .shot { margin:0; background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:10px; }
+  .shot img { display:block; width:100%; height:auto; border-radius:12px; background:#0b0d11; }
+  .shot figcaption { color:var(--muted); font-size:12px; line-height:1.4; padding:10px 4px 3px; }
+  .shot a { display:block; }
+</style></head>
+<body>
+<header>
+  <h1>KokTaxi: пассажирский поток</h1>
+  <p>Карта с местом посадки и тарифами, экран маршрута, оформление с ценой в KZT и экран поиска водителя. Мобильный интерфейс 390 px, русский и қазақша.</p>
+</header>
+<main class="grid">
+    <figure class="shot">
+      <a href="./pf-01-home.png" target="_blank" rel="noopener"><img src="./pf-01-home.png" alt="Главный экран пассажира: карта, место посадки, тарифы, «Куда и за сколько?» и недавние адреса" loading="lazy" /></a>
+      <figcaption>Главный экран пассажира: карта, место посадки, тарифы, «Куда и за сколько?» и недавние адреса</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./pf-02-route.png" target="_blank" rel="noopener"><img src="./pf-02-route.png" alt="Экран «Ваш маршрут»: Откуда/Куда, выбор точки на карте, Рекомендуемые/Сохранённые" loading="lazy" /></a>
+      <figcaption>Экран «Ваш маршрут»: Откуда/Куда, выбор точки на карте, Рекомендуемые/Сохранённые</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./pf-03-checkout.png" target="_blank" rel="noopener"><img src="./pf-03-checkout.png" alt="Оформление: маршрут A→B, доп. точка и подъезд, промокод, багаж, тариф и цена в ₸" loading="lazy" /></a>
+      <figcaption>Оформление: маршрут A→B, доп. точка и подъезд, промокод, багаж, тариф и цена в ₸</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./pf-03b-checkout-bottom.png" target="_blank" rel="noopener"><img src="./pf-03b-checkout-bottom.png" alt="Оформление (низ): автопринятие предложения, наличные / перевод на Kaspi и кнопка «Найти водителя»" loading="lazy" /></a>
+      <figcaption>Оформление (низ): автопринятие предложения, наличные / перевод на Kaspi и кнопка «Найти водителя»</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./pf-04-searching.png" target="_blank" rel="noopener"><img src="./pf-04-searching.png" alt="Поиск водителя: карта, «Ищем водителей…», таймер 0:53, ±50 ₸, «Поднять цену», автопринятие и отмена" loading="lazy" /></a>
+      <figcaption>Поиск водителя: карта, «Ищем водителей…», таймер 0:53, ±50 ₸, «Поднять цену», автопринятие и отмена</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./pf-05-home-kk.png" target="_blank" rel="noopener"><img src="./pf-05-home-kk.png" alt="Басты экран қазақша: карта, отырғызу орны, тарифтер және соңғы мекенжайлар" loading="lazy" /></a>
+      <figcaption>Басты экран қазақша: карта, отырғызу орны, тарифтер және соңғы мекенжайлар</figcaption>
+    </figure>
+    <figure class="shot">
+      <a href="./pf-06-checkout-kk.png" target="_blank" rel="noopener"><img src="./pf-06-checkout-kk.png" alt="Сапарды рәсімдеу қазақша: маршрут, тариф, баға және Kaspi-ге аударым" loading="lazy" /></a>
+      <figcaption>Сапарды рәсімдеу қазақша: маршрут, тариф, баға және Kaspi-ге аударым</figcaption>
+    </figure>
+</main>
+</body></html>
